@@ -36,6 +36,14 @@ export const artist = defineType({
       options: { source: 'name', maxLength: 96 },
       validation: (rule) => rule.required(),
     }),
+    defineField({
+      name: 'sortName',
+      title: 'Sort as',
+      type: 'string',
+      group: 'main',
+      description:
+        'Only when the artists page files the name under the wrong letter. It uses the last word of the name; type the one to use instead: "Tokuda" files Tokuda Yasokichi III under T. The name itself is shown as it is.',
+    }),
     defineField({ name: 'birthYear', title: 'Year of birth', type: 'number', group: 'main' }),
     // Kept for existing values, hidden: artist pages show Nationality, never the code.
     countryCodeField({ group: 'main', title: 'Nationality (code)', hidden: true }),

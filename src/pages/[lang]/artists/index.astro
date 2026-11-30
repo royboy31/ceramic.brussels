@@ -68,8 +68,9 @@ const fold = (s: string) =>
  * holds for most. The exceptions are named here: names written family name
  * first (as many Korean, Chinese and Japanese artists are entered - "Kim
  * Sang-man", "Kato Mami"), Spanish double surnames (filed under the first),
- * and duos or collectives (filed under their own name). A new artist whose
- * last word is not their surname needs a line here.
+ * and duos or collectives (filed under their own name). These are only the
+ * defaults: an artist's "Sort as" in the Studio wins over all of them
+ * (Tiphaine, 2026-11-30), and is where a new exception goes.
  */
 const FAMILY_NAME_FIRST = new Set([
   'Dong Quanbin', 'Hori Hichiro Shino', 'Kakekurezaki Ryuichi', 'Kato Mami', 'Kim Dong-baik',
@@ -90,12 +91,13 @@ const surname = (name: string) => {
   const words = n.split(/\s+/);
   return SURNAME[n] ?? (FAMILY_NAME_FIRST.has(n) ? words[0] : words[words.length - 1]);
 };
-const sortKey = (a: any) => `${fold(surname(a.name))} ${fold(a.name)}`.toLowerCase();
-const initial = (name: string) => fold(surname(name)).charAt(0).toUpperCase();
+const filedAs = (a: any) => clean(a.sortName).trim() || surname(a.name);
+const sortKey = (a: any) => `${fold(filedAs(a))} ${fold(a.name)}`.toLowerCase();
+const initial = (a: any) => fold(filedAs(a)).charAt(0).toUpperCase();
 
-const letters = [...new Set(artists.map((a: any) => initial(a.name)))].sort() as string[];
+const letters = [...new Set(artists.map(initial))].sort() as string[];
 const byLetter = (letter: string) =>
-  artists.filter((a: any) => initial(a.name) === letter).sort((x: any, y: any) => sortKey(x).localeCompare(sortKey(y)));
+  artists.filter((a: any) => initial(a) === letter).sort((x: any, y: any) => sortKey(x).localeCompare(sortKey(y)));
 /**
  * The exhibitor the row stands for - the one its name links to (artistPath):
  * this edition's, or else the most recent. Its booth, solo show and focus are

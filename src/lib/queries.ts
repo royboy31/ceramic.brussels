@@ -920,21 +920,23 @@ const ARTIST_CARD = `
  * artists page"): the list is the galleries' artists, so an artist nobody
  * exhibits - an art prize laureate, a past guest of honour - is not in it. The
  * filter is here rather than in the page so the list and anything counting it
- * cannot disagree. `EXHIBITOR_SHOWN` keeps it to editions whose galleries are
- * on the site (#33), which is also what gives each artist's booth and
- * solo-show badge below their right year.
+ * cannot disagree. It is one edition's list, the one /exhibitors opens on
+ * (`LANDING_YEAR`), not `EXHIBITOR_SHOWN`: since previous editions went public
+ * that means every year, and 2024's artists came back (Tiphaine, 2026-11-30).
+ * `sortName` is the editor's own filing, as on galleries (same day).
  */
 export function getArtists(lang: LocaleId) {
   return run<any[]>(
-    `*[_type == "artist" && count(*[_type == "exhibitor" && references(^._id) && ${EXHIBITOR_SHOWN}]) > 0]
+    `*[_type == "artist" && count(*[_type == "exhibitor" && references(^._id) && edition->year == ${LANDING_YEAR}]) > 0]
       | order(name asc){
       ${ARTIST_CARD},
-      // Every exhibitor that presented the artist, any year, with what the
+      sortName,
+      // That edition's exhibitors presenting the artist, with what the
       // list needs to pick the current edition's booth and solo-show badge
       // (docs/backend-requests.md #1) and to drive the galleries list's
       // filters - kind, country focus, and the id an award's winner is
       // matched on (#4).
-      "exhibitors": *[_type == "exhibitor" && references(^._id) && ${EXHIBITOR_SHOWN}]{
+      "exhibitors": *[_type == "exhibitor" && references(^._id) && edition->year == ${LANDING_YEAR}]{
         _id, name, "slug": slug.current, booth, soloShow, kind, inCountryFocus,
         "year": edition->year, "current": edition->isCurrent == true
       }
