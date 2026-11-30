@@ -31,12 +31,17 @@ export default defineConfig({
   plugins: [
     structureTool({
       structure,
-      // A newsletter opens on its form, with "Preview & send" beside it:
-      // the email at desktop and phone width, and Mailchimp under it.
-      defaultDocumentNode: (S, { schemaType }) =>
-        schemaType === 'newsletter'
-          ? S.document().views([S.view.form(), S.view.component(NewsletterPane).title('Preview & send').id('preview')])
-          : S.document(),
+      // A newsletter opens as two panes: its form, and the email beside it
+      // following every edit, with Mailchimp under it. A narrow window has no
+      // room for both, so there the preview stays a tab.
+      defaultDocumentNode: (S, { schemaType }) => {
+        if (schemaType !== 'newsletter') return S.document();
+        const node = S.document().views([
+          S.view.form().id('editor'),
+          S.view.component(NewsletterPane).title('Preview & send').id('preview'),
+        ]);
+        return window.innerWidth >= 1100 ? node.defaultPanes(['editor', 'preview']) : node;
+      },
     }),
   ],
 

@@ -72,16 +72,24 @@ asked of Roy on 2026-11-27.
 
 ## Sending
 
-The **Preview & send** tab shows the email at desktop (700 px) or phone
-(375 px) width. Under it:
+A newsletter opens as two panes (Roy, 30 Nov): the form on the left, the
+email on the right at desktop (700 px) or phone (375 px) width, shrunk to fit
+and following each edit a moment after the typing stops. It is patched in
+place (`src/newsletter/patchPreview.ts`), so it does not flash or lose its
+scroll. Below 1100 px of window the preview stays a tab. Under it, in the
+**Test & send with Mailchimp** bar:
 
 1. **Connect to Mailchimp** lists the audiences and their saved segments.
 2. **Send a test** to up to five addresses (creates or updates the
    campaign; a newsletter keeps one campaign until it is sent).
 3. **Prepare** needs the changes published; it builds the campaign and
    answers with Mailchimp's recipient count and send checklist.
-4. **Send to N people…** asks once more with that number. The server
+4. **Send to N people…** asks once more with that number. Any edit since
+   Prepare, published or not, means preparing again. The server
    refuses if the count changed in between.
+
+Duplicating a newsletter leaves its Mailchimp campaign behind, so a copy is
+always a new campaign.
 
 Every test, prepare and send is written to the document's Mailchimp
 history with the person's name. Only **Sanity administrators** of the
