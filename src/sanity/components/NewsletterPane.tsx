@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Box, Button, Card, Dialog, Flex, Select, Spinner, Stack, Text, TextInput } from '@sanity/ui';
 import { useClient, useCurrentUser } from 'sanity';
 import { renderNewsletter } from '../../newsletter/render';
+import { patchNode } from '../../newsletter/patchPreview';
 
 /**
- * The newsletter's second tab in the Studio: the email as it will arrive,
- * at desktop or phone width, and the Mailchimp controls under it.
+ * The newsletter's preview in the Studio, open beside its form (defaultPanes
+ * in sanity.config.ts): the email as it will arrive, at desktop or phone
+ * width, following every edit, with the Mailchimp controls in a bar under it.
  *
  * The preview is rendered here, in the browser, by src/newsletter/render.ts
  * from what the form holds right now (the draft), and that exact HTML is
@@ -40,6 +42,8 @@ interface Prepared {
   segment: string;
   ready: boolean;
   problems: string[];
+  /** What the campaign was built from; an edit since makes it stale. */
+  builtFrom: string;
 }
 
 const SITE = 'https://www.ceramic.brussels';
@@ -63,16 +67,50 @@ export function NewsletterPane({ document, documentId }: Props) {
   const html = useMemo(() => renderNewsletter(doc, { projectId, dataset, siteUrl: SITE }), [doc, projectId, dataset]);
 
   const [width, setWidth] = useState<keyof typeof WIDTHS>('desktop');
+
+  /*
+   * The pane fills the space it is given and the email scrolls inside it,
+   * shrunk to fit when the pane is narrower than the email (never enlarged).
+   */
+  const root = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [paneHeight, setPaneHeight] = useState(600);
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const parent = root.current?.parentElement;
+    if (!parent || !stage.current) return;
+    const measure = () => {
+      setPaneHeight(Math.max(420, Math.min(parent.clientHeight, window.innerHeight)));
+      if (stage.current) setRoom({ width: stage.current.clientWidth, height: stage.current.clientHeight });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(parent);
+    observer.observe(stage.current);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  const scale = room.width ? Math.min(1, room.width / WIDTHS[width]) : 1;
+
+  /*
+   * The frame loads once; after that each change is patched into it a moment
+   * after the typing stops, so it neither flashes nor jumps to the top. The
+   * base tag is the preview's own: without it a clicked link would replace
+   * the email in the frame. Sending never reads the frame, it posts `html`.
+   */
   const frame = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(1200);
-  const fit = useCallback(() => {
-    const body = frame.current?.contentDocument?.body;
-    if (body) setHeight(Math.max(400, body.scrollHeight + 20));
+  const previewHtml = useMemo(() => html.replace('<head>', '<head><base target="_blank">'), [html]);
+  const [firstHtml] = useState(previewHtml);
+  const latest = useRef(previewHtml);
+  latest.current = previewHtml;
+  const showLatest = useCallback(() => {
+    const live = frame.current?.contentDocument;
+    if (!live?.documentElement) return;
+    patchNode(live.documentElement, new DOMParser().parseFromString(latest.current, 'text/html').documentElement);
   }, []);
   useEffect(() => {
-    const id = window.setTimeout(fit, 400);
+    const id = window.setTimeout(showLatest, 250);
     return () => window.clearTimeout(id);
-  }, [html, width, fit]);
+  }, [previewHtml, showLatest]);
 
   /* ------------------------------------------------------------ Mailchimp */
 
@@ -84,8 +122,15 @@ export function NewsletterPane({ document, documentId }: Props) {
   const [listId, setListId] = useState('');
   const [segmentId, setSegmentId] = useState('');
   const [testTo, setTestTo] = useState(user?.email ?? '');
-  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [preparedRaw, setPrepared] = useState<Prepared | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
+
+  // With the form beside this pane, the text can change after Prepare: an
+  // edit, even a published one, means preparing again, or the campaign that
+  // goes out is not the one on screen.
+  const builtFrom = JSON.stringify([documentId, html, doc.subject, doc.previewText, doc.title, listId, segmentId]);
+  const prepared = preparedRaw?.builtFrom === builtFrom ? preparedRaw : null;
 
   const api = useCallback(
     async (body: Record<string, unknown>) => {
@@ -170,7 +215,8 @@ export function NewsletterPane({ document, documentId }: Props) {
     run('prepare', async () => {
       const answer = await api({ action: 'prepare', ...common() });
       await record({ campaignId: answer.campaignId, webId: answer.webId, status: answer.status }, 'prepared', `${answer.recipients} recipients`);
-      setPrepared(answer);
+      setConfirming(false);
+      setPrepared({ ...answer, builtFrom });
     });
 
   const send = () =>
@@ -188,35 +234,58 @@ export function NewsletterPane({ document, documentId }: Props) {
   const list = audiences?.find((a) => a.id === listId);
 
   return (
-    <Box padding={4}>
-      <Stack gap={4}>
+    <div ref={root} style={{ height: paneHeight, display: 'flex', flexDirection: 'column' }}>
+      <Card padding={3} borderBottom>
         <Flex gap={2} align="center" wrap="wrap">
           <Button mode={width === 'desktop' ? 'default' : 'ghost'} text="Desktop" onClick={() => setWidth('desktop')} />
           <Button mode={width === 'phone' ? 'default' : 'ghost'} text="Phone" onClick={() => setWidth('phone')} />
-          <Box flex={1} />
-          <Text size={1} muted>
-            {doc.subject ? `Subject: ${doc.subject}` : 'No subject line yet'}
-          </Text>
+          <Box flex={1}>
+            <Text size={1} muted textOverflow="ellipsis">
+              {doc.subject ? `Subject: ${doc.subject}` : 'No subject line yet'}
+            </Text>
+          </Box>
+          {scale < 0.995 && (
+            <Text size={1} muted>
+              {Math.round(scale * 100)}%
+            </Text>
+          )}
         </Flex>
+      </Card>
 
-        <Card tone="transparent" padding={3} style={{ background: '#e9e9e6', overflowX: 'auto' }}>
-          <iframe
-            ref={frame}
-            title="Newsletter preview"
-            srcDoc={html}
-            onLoad={fit}
-            sandbox="allow-same-origin allow-popups"
-            style={{ display: 'block', margin: '0 auto', width: WIDTHS[width], height, border: 0, background: '#fff' }}
-          />
-        </Card>
+      <div ref={stage} style={{ flex: 1, minHeight: 0, overflow: 'hidden', background: '#e9e9e6' }}>
+        <iframe
+          ref={frame}
+          title="Newsletter preview"
+          srcDoc={firstHtml}
+          onLoad={showLatest}
+          sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          style={{
+            display: 'block',
+            width: WIDTHS[width],
+            height: room.height / scale,
+            marginLeft: Math.max(0, (room.width - WIDTHS[width] * scale) / 2),
+            transform: `scale(${scale})`,
+            transformOrigin: '0 0',
+            border: 0,
+            background: '#fff',
+          }}
+        />
+      </div>
 
-        <Card padding={4} radius={2} shadow={1}>
+      <Card borderTop style={{ maxHeight: '55%', overflowY: 'auto', flex: 'none' }}>
+        <Box padding={3}>
           <Stack gap={4}>
             <Flex align="center" gap={2}>
-              <Text weight="semibold">Send with Mailchimp</Text>
+              <Button
+                mode="bleed"
+                text={`${controlsOpen ? '▾' : '▸'} Test & send with Mailchimp`}
+                aria-expanded={controlsOpen}
+                onClick={() => setControlsOpen((open) => !open)}
+              />
               {doc.mailchimp?.status && <Badge tone={sent ? 'positive' : 'primary'}>{sent ? 'sent' : 'campaign ready in Mailchimp'}</Badge>}
             </Flex>
 
+            {controlsOpen && (<>
             {sent ? (
               <Text size={1}>
                 This newsletter has gone out{doc.mailchimp?.archiveUrl ? <> - <a href={doc.mailchimp.archiveUrl} target="_blank" rel="noreferrer">web version</a></> : ''}. To send it again, duplicate it.
@@ -283,6 +352,8 @@ export function NewsletterPane({ document, documentId }: Props) {
               </Stack>
             )}
 
+            </>)}
+
             {error && (
               <Card tone="critical" padding={3} radius={2}>
                 <Text size={1}>{error}</Text>
@@ -294,8 +365,8 @@ export function NewsletterPane({ document, documentId }: Props) {
               </Card>
             )}
           </Stack>
-        </Card>
-      </Stack>
+        </Box>
+      </Card>
 
       {confirming && prepared && (
         <Dialog id="newsletter-send" header="Send this newsletter?" onClose={() => setConfirming(false)} width={1}>
@@ -313,6 +384,6 @@ export function NewsletterPane({ document, documentId }: Props) {
           </Box>
         </Dialog>
       )}
-    </Box>
+    </div>
   );
 }

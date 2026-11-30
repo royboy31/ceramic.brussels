@@ -65,6 +65,11 @@ function freshCopy(source: Record<string, unknown>): Record<string, unknown> {
   // one, and the page will not build until they do.
   delete copy.slug;
 
+  // A newsletter's Mailchimp campaign belongs to the original. Kept, a copy of
+  // a sent newsletter says it has gone out, and a copy of an unsent one writes
+  // over the original's campaign.
+  delete copy.mailchimp;
+
   // Whichever field this type calls its name.
   if ('title' in copy) copy.title = markAsCopy(copy.title);
   else if ('name' in copy) copy.name = markAsCopy(copy.name);
