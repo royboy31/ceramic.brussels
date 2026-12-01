@@ -24,6 +24,8 @@ export interface RenderOptions {
   dataset: string;
   /** Where the site lives; links to the fair and the font files use it. */
   siteUrl?: string;
+  /** Studio preview only: a grey box where a picture is still to be chosen. */
+  placeholders?: boolean;
 }
 
 type Any = Record<string, any>;
@@ -102,8 +104,11 @@ export function imageUrl(image: Any | undefined, width: number, o: RenderOptions
 
 function img(image: Any | undefined, width: number, o: Theme, opts: RenderOptions, link?: string, aspect?: number): string {
   const src = imageUrl(image, width, opts, aspect);
-  if (!src) return '';
   const alt = esc(image?.alt ?? '');
+  if (!src) {
+    if (!opts.placeholders) return '';
+    return `<div style="box-sizing:border-box;width:100%;max-width:${width}px;padding:44px 16px;background-color:#c9c9c9;color:#333333;font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:140%;text-align:center;">Choose a picture${alt ? `<br>${alt}` : ''}</div>`;
+  }
   const tag = `<img class="img-fluid" src="${esc(src)}" width="${width}" alt="${alt}" style="width:100%;max-width:${width}px;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:${o.text};">`;
   const href = safeUrl(link);
   return href ? `<a href="${esc(href)}">${tag}</a>` : tag;
@@ -246,7 +251,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${(it.items ?? [])
           .map(
             (f: Any) =>
-              `<tr><td style="padding:0 0 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${t.line};"><tr><td style="padding:8px 10px;font-family:${FONT};color:${t.text};"><span style="font-size:40px;line-height:100%;letter-spacing:-0.5px;">${esc(f.number)}</span> <span style="font-size:16.5px;line-height:110%;">${esc(f.text)}</span></td></tr></table></td></tr>`,
+              `<tr><td style="padding:0 0 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${t.line};"><tr><td valign="bottom" style="padding:8px 4px 8px 10px;white-space:nowrap;font-family:${FONT};color:${t.text};font-size:40px;line-height:100%;letter-spacing:-0.5px;">${esc(f.number)}</td><td align="right" valign="bottom" style="padding:8px 10px 11px 4px;font-family:${FONT};color:${t.text};font-size:16.5px;line-height:110%;">${esc(f.text)}</td></tr></table></td></tr>`,
           )
           .join('')}</table>`,
         `8px ${PAD}px 12px`,
@@ -328,17 +333,19 @@ function section(s: Any, t: Theme, o: RenderOptions, site: string): string {
       }</td></tr>`;
     }
     case 'nlHeader':
-      return `<tr><td style="background-color:${t.header || t.sheet};padding:22px ${PAD}px 18px;font-family:${FONT};color:${t.header ? t.headerText : t.headline};">
+      return `<tr><td style="background-color:${t.header || t.sheet};${t.header ? `background-image:linear-gradient(180deg,${t.header} 0%,${t.header} 55%,${t.sheet} 100%);` : ''}padding:22px ${PAD}px 18px;font-family:${FONT};color:${t.header ? t.headerText : t.headline};">
         <div class="title" style="font-size:44px;font-weight:900;line-height:105%;letter-spacing:-0.5px;">${lines(s.title)}</div>
         ${s.edition ? `<div class="edition" style="padding-top:6px;font-size:26px;font-weight:400;font-style:italic;line-height:115%;">${lines(s.edition)}</div>` : ''}
       </td></tr>`;
     case 'nlHero':
       return hero(s, t, o, site);
     case 'nlPartners': {
-      const logos: Any[] = (s.logos ?? []).filter((l: Any) => l?.image?.asset);
+      const logos: Any[] = (s.logos ?? []).filter((l: Any) => l?.image?.asset || o.placeholders);
       if (!logos.length) return '';
+      // One picture alone is the whole strip, as in the monthly.
+      const each = logos.length === 1 ? SHEET : COL;
       const cells = logos.map(
-        (l) => `<div class="col" style="display:inline-block;width:100%;max-width:${COL}px;vertical-align:top;">${img(l.image, COL, t, o, l.url)}</div>`,
+        (l) => `<div class="col" style="display:inline-block;width:100%;max-width:${each}px;vertical-align:top;">${img(l.image, each, t, o, l.url)}</div>`,
       );
       return `<tr><td style="padding:6px 0 10px;font-size:0;" align="center">${cells.join('\n')}</td></tr>`;
     }
@@ -358,7 +365,7 @@ function hero(s: Any, t: Theme, o: RenderOptions, site: string): string {
   const title = lines(s.title);
   if (s.layout === 'under' || !src) {
     return `<tr><td style="padding:0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-      ${src ? `<tr><td>${img(s.image, SHEET, t, o, s.url, SHEET / 283)}</td></tr>` : ''}
+      ${src || o.placeholders ? `<tr><td>${img(s.image, SHEET, t, o, s.url, SHEET / 283)}</td></tr>` : ''}
       ${title ? `<tr><td class="col-pad hero-title" style="padding:18px ${PAD}px 6px;color:${t.headline};font-family:${FONT};font-size:40px;font-weight:900;line-height:110%;">${title}</td></tr>` : ''}
     </table></td></tr>`;
   }
@@ -397,13 +404,18 @@ const FOOTERS = {
     url: '/en/',
     logo: 'https://cdn.sanity.io/images/5hqzhin7/production/5e4ae2db68db3c5dd6e0e29c52dc81ebf7770f10-2567x486.jpg?rect=40,200,400,250&w=200&fm=jpg&q=85',
     dates: 'https://cdn.sanity.io/images/5hqzhin7/production/5e4ae2db68db3c5dd6e0e29c52dc81ebf7770f10-2567x486.jpg?rect=900,215,700,240&w=280&fm=jpg&q=85',
+    // The same artwork on white, for the light themes: the one above is cut on black.
+    lightLogo: 'https://dim.mcusercontent.com/cs/73ff2542d8372d84abeedd5a2/images/beae7d63-d454-67c7-e0f8-fd089d38f52f.jpg?rect=60,160,332,178&w=85&h=46&dpr=2',
+    lightDates: 'https://dim.mcusercontent.com/cs/73ff2542d8372d84abeedd5a2/images/beae7d63-d454-67c7-e0f8-fd089d38f52f.jpg?rect=935,160,630,178&w=162&h=46&dpr=2',
     datesAlt: '20 to 24 January 2027',
     instagram: 'ceramic.brussels',
   },
   basel: {
     url: 'https://www.ceramic-basel.com/',
-    logo: '',
-    dates: '',
+    logo: 'https://dim.mcusercontent.com/cs/73ff2542d8372d84abeedd5a2/images/47c82b93-5f12-4f9c-1895-753a4330e4a9.jpg?rect=60,145,332,146&w=85&h=37&dpr=2',
+    dates: 'https://dim.mcusercontent.com/cs/73ff2542d8372d84abeedd5a2/images/47c82b93-5f12-4f9c-1895-753a4330e4a9.jpg?rect=935,148,630,178&w=162&h=46&dpr=2',
+    lightLogo: 'https://dim.mcusercontent.com/cs/73ff2542d8372d84abeedd5a2/images/47c82b93-5f12-4f9c-1895-753a4330e4a9.jpg?rect=60,145,332,146&w=85&h=37&dpr=2',
+    lightDates: 'https://dim.mcusercontent.com/cs/73ff2542d8372d84abeedd5a2/images/47c82b93-5f12-4f9c-1895-753a4330e4a9.jpg?rect=935,148,630,178&w=162&h=46&dpr=2',
     datesAlt: '15 to 20 June 2027',
     instagram: 'ceramic.basel',
   },
@@ -412,12 +424,9 @@ const FOOTERS = {
 function footer(doc: Any, t: Theme, site: string): string {
   const f = FOOTERS[(doc.footer as 'brussels' | 'basel') ?? t.footer] ?? FOOTERS.brussels;
   const home = f.url.startsWith('/') ? `${site}${f.url}` : f.url;
-  const logo = f.logo
-    ? `<a href="${esc(home)}"><img src="${esc(f.logo)}" width="100" alt="ceramic ${doc.footer === 'basel' ? 'basel' : 'brussels'}" style="width:100px;font-family:Helvetica,Arial,sans-serif;font-size:16px;color:${t.text};"></a>`
-    : `<a href="${esc(home)}" style="font-family:${FONT};font-size:18px;font-weight:600;color:${t.text};text-decoration:none;">ceramic basel</a>`;
-  const dates = f.dates
-    ? `<img src="${esc(f.dates)}" width="140" alt="${esc(f.datesAlt)}" style="width:140px;margin:0 auto;font-family:Helvetica,Arial,sans-serif;font-size:16px;color:${t.text};">`
-    : `<span style="font-family:${FONT};font-size:15px;color:${t.text};">${esc(f.datesAlt)}</span>`;
+  const light = t.sheet === '#ffffff';
+  const logo = `<a href="${esc(home)}"><img src="${esc(light ? f.lightLogo : f.logo)}" width="100" alt="ceramic ${f === FOOTERS.basel ? 'basel' : 'brussels'}" style="width:100px;font-family:Helvetica,Arial,sans-serif;font-size:16px;color:${t.text};"></a>`;
+  const dates = `<img src="${esc(light ? f.lightDates : f.dates)}" width="140" alt="${esc(f.datesAlt)}" style="width:140px;margin:0 auto;font-family:Helvetica,Arial,sans-serif;font-size:16px;color:${t.text};">`;
   return `<tr><td style="padding:14px 12px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
   <tr><td style="border-top:1px solid ${t.line};font-size:0;line-height:0;">&nbsp;</td></tr>
   <tr><td style="padding:14px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>

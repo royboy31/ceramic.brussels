@@ -95,10 +95,14 @@ export function NewsletterPane({ document, documentId }: Props) {
    * The frame loads once; after that each change is patched into it a moment
    * after the typing stops, so it neither flashes nor jumps to the top. The
    * base tag is the preview's own: without it a clicked link would replace
-   * the email in the frame. Sending never reads the frame, it posts `html`.
+   * the email in the frame. A grey box marks a picture not chosen yet, which
+   * the email leaves out. Sending never reads the frame, it posts `html`.
    */
   const frame = useRef<HTMLIFrameElement>(null);
-  const previewHtml = useMemo(() => html.replace('<head>', '<head><base target="_blank">'), [html]);
+  const previewHtml = useMemo(
+    () => renderNewsletter(doc, { projectId, dataset, siteUrl: SITE, placeholders: true }).replace('<head>', '<head><base target="_blank">'),
+    [doc, projectId, dataset],
+  );
   const [firstHtml] = useState(previewHtml);
   const latest = useRef(previewHtml);
   latest.current = previewHtml;
