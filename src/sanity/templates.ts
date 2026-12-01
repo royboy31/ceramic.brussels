@@ -2,6 +2,7 @@ import type { Template } from 'sanity';
 import { HUBS } from '../lib/hubs';
 import { useTranslations } from '../lib/i18n';
 import { EXHIBITOR_KINDS } from '../lib/options';
+import { STARTERS } from '../newsletter/starters';
 
 /**
  * Starting points offered in the Studio's Create menu.
@@ -136,4 +137,14 @@ const tabPageTemplates: Template[] = Object.values(HUBS).flatMap((hub) =>
     })),
 );
 
-export const templates: Template[] = [...pageTemplates, ...exhibitorTemplates, mainPageTemplate, ...tabPageTemplates];
+/** The four newsletters, ready-made (src/newsletter/starters.ts). */
+const newsletterTemplates: Template[] = STARTERS.map(({ theme, title, description, value }) => ({
+  id: `newsletter-${theme}`,
+  title: `Newsletter — ${title}`,
+  description,
+  schemaType: 'newsletter',
+  value,
+}));
+export const NEWSLETTER_TEMPLATE_IDS = newsletterTemplates.map((template) => template.id);
+
+export const templates: Template[] = [...pageTemplates, ...exhibitorTemplates, ...newsletterTemplates, mainPageTemplate, ...tabPageTemplates];

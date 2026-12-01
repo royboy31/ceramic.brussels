@@ -48,6 +48,14 @@ choices: large, small, italic paragraph, drop capital; bold, italic,
 grey) and **text size** (12/18/24/32/40), plus links. A theme decides what
 each one looks like, so restyling never touches content.
 
+## The four starters
+
+**+ New** in the Newsletters pane offers Lilanga's four campaigns ready-made
+(`src/newsletter/starters.ts`), then an empty newsletter. They are code: a
+newsletter made from one is a copy. The VIP one does not carry the hotel's
+code, which must not enter the public dataset; it points to the hotel deal
+page instead.
+
 ## The attribute budget
 
 Sanity's free plan caps the dataset at **2,000 attributes**: every distinct
@@ -105,10 +113,9 @@ project can use it (the same check as the VIP guest list,
 - **Lilanga**: match each block's markup in `render.ts` to the four
   templates (spacing, the monthly and Basel headers, the galleries title
   GIF, the video still), and check the themes' values.
-- Start each template as a ready-made newsletter (duplicate to begin a new
-  month), from Lilanga's four campaigns.
+- Pictures for the four starters: each slot is empty, marked by a grey box
+  in the preview.
 - Test sends to Gmail, Outlook (Windows and Mac) and iPhone.
-- The footer's ceramic basel logo and dates (text for now).
 - Noi Grotesk licence for email (Léo), and the italic files.
 - Like all content here, a saved newsletter is readable through the public
   API before it is sent.

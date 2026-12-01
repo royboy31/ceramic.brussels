@@ -141,8 +141,9 @@ export const THEMES: Record<string, Theme> = {
     textLineHeight: '130%',
     headline: '#000000',
     headlineSize: 23,
-    labelBg: OCHRE,
-    labelText: '#000000',
+    // Ochre words on the sheet, not a filled bar (basel.html).
+    labelBg: '#ffffff',
+    labelText: OCHRE,
     labelSize: 21,
     subtitle: '#000000',
     subtitleSize: 18,

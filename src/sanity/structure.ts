@@ -4,7 +4,7 @@ import { useTranslations } from '../lib/i18n';
 import { PERSON_GROUPS } from './schemaTypes/documents/person';
 import { PARTNER_TIERS } from './schemaTypes/documents/partner';
 import { MAIN_PAGES, type MainPage } from './mainPages';
-import { TAB_TEMPLATE_PREFIX } from './templates';
+import { NEWSLETTER_TEMPLATE_IDS, TAB_TEMPLATE_PREFIX } from './templates';
 
 /**
  * The sidebar, organised the way the site's menu is: one folder per section,
@@ -379,7 +379,16 @@ export const structure: StructureResolver = async (S, context) => {
         .id('newsletters')
         .title('Newsletters')
         .schemaType('newsletter')
-        .child(S.documentTypeList('newsletter').title('Newsletters').defaultOrdering([{ field: '_updatedAt', direction: 'desc' }])),
+        .child(
+          S.documentTypeList('newsletter')
+            .title('Newsletters')
+            .defaultOrdering([{ field: '_updatedAt', direction: 'desc' }])
+            // The four ready-made ones, then an empty newsletter.
+            .initialValueTemplates([
+              ...NEWSLETTER_TEMPLATE_IDS.map((id) => S.initialValueTemplateItem(id)),
+              S.initialValueTemplateItem('newsletter').title('Newsletter — empty'),
+            ]),
+        ),
 
       S.divider(),
 
