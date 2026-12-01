@@ -100,7 +100,7 @@ export function NewsletterPane({ document, documentId }: Props) {
    */
   const frame = useRef<HTMLIFrameElement>(null);
   const previewHtml = useMemo(
-    () => renderNewsletter(doc, { projectId, dataset, siteUrl: SITE, placeholders: true }).replace('<head>', '<head><base target="_blank">'),
+    () => renderNewsletter(doc, { projectId, dataset, siteUrl: SITE, placeholders: true }).replace('<head>', '<head><base target="_blank"><style>html{overflow-anchor:none}</style>'),
     [doc, projectId, dataset],
   );
   const [firstHtml] = useState(previewHtml);
@@ -109,7 +109,11 @@ export function NewsletterPane({ document, documentId }: Props) {
   const showLatest = useCallback(() => {
     const live = frame.current?.contentDocument;
     if (!live?.documentElement) return;
+    // A section hidden or added reuses its neighbours' nodes, and the browser's
+    // scroll anchoring then follows the wrong one: keep the place by hand.
+    const top = live.documentElement.scrollTop;
     patchNode(live.documentElement, new DOMParser().parseFromString(latest.current, 'text/html').documentElement);
+    live.documentElement.scrollTop = top;
   }, []);
   useEffect(() => {
     const id = window.setTimeout(showLatest, 250);
