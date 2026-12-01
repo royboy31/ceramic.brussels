@@ -1,0 +1,22 @@
+/** The starters' pictures in the Sanity library. Written by scripts/newsletter-starter-images.mjs. */
+export const STARTER_IMAGES = {
+  vipHero: 'image-c5590ea2f11810cf0950b0dd8a7334579fa9fb6a-670x447-webp',
+  discoveryTours: 'image-0a885002ff2048d1f6782f8cfb3d997ebe89349e-410x305-jpg',
+  hoxton: 'image-1be91e158142d6c98fd1d7aa7df95a0af3864271-1152x867-jpg',
+  lohrer: 'image-f9861be2ce6abf39a5ed76a4718bd09f08d8d285-1152x500-jpg',
+  bay: 'image-1bf22ab531038ea7f0508393eb968f0d7495cd35-1155x966-jpg',
+  puilaetcoBlack: 'image-ad484142a4b2895b86fee7a161be73b40b6e344a-1283x308-jpg',
+  embelcoBlack: 'image-dc4ef6944055077ac592bd5b7050edc346504ec1-1283x308-jpg',
+  wallWork: 'image-14e1c268619c7ea3a62664146705d7978ff2a488-1151x768-jpg',
+  verboomVideo: 'image-b741f0e3c6c73129bf2a3fb1bc638f46ec68fcf0-1666x1246-jpg',
+  carion: 'image-9081cb49c7ee3d8a86b2153862a4eb322e9a0123-1151x738-jpg',
+  iac: 'image-59047367dd1844bce28650708f98453a81f4affa-1150x696-jpg',
+  messeAbove: 'image-50e71c24ce1984c563a8d46dcbd196aa6267cbcd-1152x1101-jpg',
+  khemchyan: 'image-683a0a82f6e780718527608d9177633049a1c8c8-1150x863-jpg',
+  partnersMonthly: 'image-c265f36696b1880716a56dfb4f2461ba5f697033-2567x363-jpg',
+  entranceWall: 'image-92ea0caa9ab6ddfcc9e7fb1be2b602d4a1f4d1f8-1151x634-jpg',
+  fairHall: 'image-f03eb3426faa5c58be1cfe3f9c3aa1a4715b206e-1151x617-jpg',
+  partnersGalleries: 'image-e1c94b9b9bd6defb1eea5b334d5e174aeaad9433-2567x304-jpg',
+  baselAir: 'image-03b235c9c84c0dfb92022e1cfe6c87158116bf9b-924x504-gif',
+  messeVisitors: 'image-78aab58f43fc517f6d5f80394454523a328de49c-1151x1261-jpg',
+} as const;

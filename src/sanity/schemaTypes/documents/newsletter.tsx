@@ -134,18 +134,21 @@ const picture = (name: string, title: string, o: { hotspot?: boolean; credit?: b
 
 /* ------------------------------------------------------- column items */
 
-const plain = (name: string, title: string, field: { title: string; rows?: number; description?: string }) =>
+const plain = (name: string, title: string, field: { title: string; rows?: number; description?: string }, extra: any[] = []) =>
   defineType({
     name,
     title,
     type: 'object',
     fields: [
       defineField({ name: 'text', title: field.title, type: field.rows ? 'text' : 'string', rows: field.rows, description: field.description }),
+      ...extra,
     ],
     preview: { select: { title: 'text' }, prepare: ({ title }: { title?: string }) => ({ title: title || '(empty)', subtitle: title ? field.title : undefined }) },
   } as any);
 
-export const nlLabel = plain('nlLabel', 'Label bar', { title: 'Label', description: 'The bar over a column: "your exclusive VIP access", "agenda"…' });
+const accent = defineField({ name: 'accent', title: 'In the second colour (ochre)', type: 'boolean', initialValue: false });
+
+export const nlLabel = plain('nlLabel', 'Label bar', { title: 'Label', description: 'The bar over a column: "your exclusive VIP access", "agenda"…' }, [accent]);
 export const nlSubtitle = defineType({
   name: 'nlSubtitle',
   title: 'Subtitle',
@@ -197,6 +200,7 @@ const buttonFields = [
     options: { list: [{ title: 'Oval, filled', value: 'oval' }, { title: 'Outlined', value: 'outline' }], layout: 'radio', direction: 'horizontal' },
     initialValue: 'oval',
   }),
+  accent,
 ];
 
 export const nlButton = defineType({
@@ -263,6 +267,7 @@ export const nlInfoCard = defineType({
         }),
       ],
     }),
+    defineField({ name: 'filled', title: 'Filled with the second colour (ochre)', type: 'boolean', initialValue: false }),
     defineField({ name: 'note', title: 'Note at the bottom', type: 'string', description: 'In the dotted oval: "free, upon registration".' }),
   ],
   preview: { select: { title: 'title' }, prepare: ({ title }) => ({ title: title || 'Info card', subtitle: 'Info card' }) },
@@ -284,6 +289,7 @@ export const nlOffer = defineType({
     defineField({ name: 'title', title: 'Title', type: 'string', description: '"special rate"' }),
     defineField({ name: 'body', title: 'Text', type: 'nlRichText' }),
     defineField({ name: 'button', title: 'Button', type: 'object', fields: buttonFields }),
+    accent,
   ],
   preview: { select: { title: 'title' }, prepare: ({ title }) => ({ title: title || 'Offer', subtitle: 'Offer box' }) },
 });
@@ -322,6 +328,15 @@ export const nlFigures = defineType({
   preview: { select: { items: 'items' }, prepare: ({ items }) => ({ title: (items ?? []).map((f: any) => `${f.number} ${f.text}`).join(', ') || 'Key figures', subtitle: 'Key figures' }) },
 });
 
+/** The website's block picker: a grid of wireframes, searchable, in groups. */
+const picker = (groups: { name: string; title: string; of: string[] }[]) => ({
+  insertMenu: {
+    filter: true,
+    groups,
+    views: [{ name: 'grid' as const, previewImageUrl: (type: string) => `/section-previews/${type}.svg` }, { name: 'list' as const }],
+  },
+});
+
 const ITEM_TYPES = ['nlLabel', 'nlSubtitle', 'nlHeadline', 'nlText', 'nlButton', 'nlImage', 'nlInfoCard', 'nlList', 'nlOffer', 'nlVipCode', 'nlFigures'];
 
 const summary = (col: any) =>
@@ -336,7 +351,19 @@ export const nlColumn = defineType({
   name: 'nlColumn',
   title: 'Column',
   type: 'object',
-  fields: [defineField({ name: 'items', title: 'Content', type: 'array', of: ITEM_TYPES.map((type) => defineArrayMember({ type })) })],
+  fields: [
+    defineField({
+      name: 'items',
+      title: 'Content',
+      type: 'array',
+      of: ITEM_TYPES.map((type) => defineArrayMember({ type })),
+      options: picker([
+        { name: 'words', title: 'Words', of: ['nlLabel', 'nlSubtitle', 'nlHeadline', 'nlText', 'nlList'] },
+        { name: 'pictures', title: 'Pictures and buttons', of: ['nlImage', 'nlButton'] },
+        { name: 'boxes', title: 'Boxes', of: ['nlInfoCard', 'nlOffer', 'nlFigures', 'nlVipCode'] },
+      ]),
+    }),
+  ],
   preview: { select: { items: 'items' }, prepare: ({ items }) => ({ title: summary({ items }) || 'Empty column', subtitle: `Column · ${(items ?? []).length} items` }) },
 });
 
@@ -538,6 +565,11 @@ export const newsletter = defineType({
       type: 'array',
       group: 'content',
       of: ['nlHeader', 'nlBanner', 'nlHero', 'nlRow', 'nlRule', 'nlPartners'].map((type) => defineArrayMember({ type })),
+      options: picker([
+        { name: 'top', title: 'Top', of: ['nlHeader', 'nlBanner', 'nlHero'] },
+        { name: 'content', title: 'Content', of: ['nlRow', 'nlRule'] },
+        { name: 'end', title: 'End', of: ['nlPartners'] },
+      ]),
     }),
     /**
      * Written by the send pane, never typed: the Mailchimp campaign this

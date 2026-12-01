@@ -41,6 +41,9 @@ export interface Theme {
   /** The coloured header band (monthly yellow, Basel ochre); empty = none. */
   header: string;
   headerText: string;
+  /** The band's title: the Basel one is far bigger, and italic. */
+  titleSize: number;
+  titleItalic: boolean;
   legal: string;
   /** Which fair the footer logo and dates belong to. */
   footer: 'brussels' | 'basel';
@@ -75,6 +78,8 @@ export const THEMES: Record<string, Theme> = {
     accent: OCHRE,
     header: '',
     headerText: '#000000',
+    titleSize: 44,
+    titleItalic: false,
     legal: '#6b6b6b',
     footer: 'brussels',
   },
@@ -101,6 +106,8 @@ export const THEMES: Record<string, Theme> = {
     accent: OCHRE,
     header: YELLOW,
     headerText: '#000000',
+    titleSize: 50,
+    titleItalic: false,
     legal: '#6b6b6b',
     footer: 'brussels',
   },
@@ -127,6 +134,8 @@ export const THEMES: Record<string, Theme> = {
     accent: YELLOW,
     header: '',
     headerText: '#000000',
+    titleSize: 44,
+    titleItalic: false,
     legal: '#6b6b6b',
     // The original campaign carries ceramic basel's footer (README, "worth a
     // look"); the newsletter's own Footer field decides, this is the default.
@@ -156,6 +165,8 @@ export const THEMES: Record<string, Theme> = {
     accent: OCHRE,
     header: OCHRE,
     headerText: '#000000',
+    titleSize: 80,
+    titleItalic: true,
     legal: '#6b6b6b',
     footer: 'basel',
   },
