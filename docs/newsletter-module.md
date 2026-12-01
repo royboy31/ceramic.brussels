@@ -37,7 +37,7 @@ footer (ceramic brussels or ceramic basel), and **Sections**:
   background image, VML for Outlook), or title under it.
 - **Row**: a list of one or two columns (never a `left` and a `right` field: see the attribute budget below); a column is a stack of **label bar**,
   **subtitle**, **headline**, **text**, **button** (oval or outlined),
-  **image**, **info card**, **list with lines**, **offer box (dotted)**,
+  **image** (full column, or small: beside the button it follows), **info card**, **list with lines**, **offer box (dotted)**,
   **VIP code** (`*|VIPCODE|*`), **key figures**. Background: none,
   yellow, ochre or the header colour.
 - **Line** between rows, **Partner logos** (two per line).

@@ -228,6 +228,13 @@ export const nlImage = defineType({
     picture('image', 'Image', { credit: true, description: 'Give it alt text. A shape below cuts it around the middle.' }),
     defineField({ name: 'url', title: 'Link', type: 'url', validation: (rule) => rule.uri({ scheme: ['http', 'https'] }) }),
     defineField({
+      name: 'width',
+      title: 'Width',
+      type: 'string',
+      options: { list: [{ title: 'Full column', value: '' }, { title: 'Small (a logo)', value: 'small' }], layout: 'radio', direction: 'horizontal' },
+      description: 'A small picture placed right after a button sits beside it.',
+    }),
+    defineField({
       name: 'aspect',
       title: 'Shape',
       type: 'string',

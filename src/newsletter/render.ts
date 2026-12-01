@@ -188,6 +188,24 @@ function applyMark(s: string, mark: string, defs: Any[], t: Theme): string {
 
 /* ------------------------------------------------------------- items */
 
+/** The small logo beside a button, and alone when no button is above it. */
+const SMALL = 105;
+function smallImage(it: Any, t: Theme, o: RenderOptions): string {
+  const src = imageUrl(it.image, SMALL, o, it.aspect ? Number(it.aspect) : undefined);
+  if (!src) return o.placeholders ? img(it.image, SMALL, t, o) : '';
+  // Not .img-fluid: it stays small on a phone.
+  const tag = `<img src="${esc(src)}" width="${SMALL}" alt="${esc(it.image?.alt ?? '')}" style="width:${SMALL}px;max-width:${SMALL}px;font-family:Helvetica,Arial,sans-serif;font-size:11px;color:${t.text};">`;
+  const href = safeUrl(it.url);
+  return href ? `<a href="${esc(href)}">${tag}</a>` : tag;
+}
+
+/** A button on the left and the small picture that follows it on the right. */
+function buttonAndImage(b: Any, pic: Any, t: Theme, o: RenderOptions): string {
+  const small = smallImage(pic, t, o);
+  if (!small) return item(b, 0, t, o);
+  return `<tr><td class="col-pad" style="padding:4px ${PAD}px 20px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" align="left">${button(b, t, 'left')}</td><td valign="middle" align="right" width="${SMALL}" style="width:${SMALL}px;">${small}</td></tr></table></td></tr>`;
+}
+
 /** What goes inside a column, at `width` px of content. */
 function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
   const cell = (inner: string, pad = `0 ${PAD}px 14px`, extra = '') =>
@@ -211,12 +229,13 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
     case 'nlText':
       return cell(`<div class="text" style="color:${t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t)}</div>`);
     case 'nlImage': {
-      const tag = img(it.image, width, t, o, it.url, it.aspect ? Number(it.aspect) : undefined);
+      const small = it.width === 'small';
+      const tag = small ? smallImage(it, t, o) : img(it.image, width, t, o, it.url, it.aspect ? Number(it.aspect) : undefined);
       const credit = it.image?.credit ? `<div style="padding-top:4px;font-family:${FONT};font-size:10px;color:${t.text};opacity:0.75;">${esc(it.image.credit)}</div>` : '';
       return tag ? cell(tag + credit, `8px ${PAD}px 18px`) : '';
     }
     case 'nlButton':
-      return cell(button(it, t), `4px ${PAD}px 20px`, ` align="${it.align === 'left' ? 'left' : 'center'}"`);
+      return cell(button(it, t, it.align), `4px ${PAD}px 20px`, ` align="${it.align === 'left' ? 'left' : 'center'}"`);
     case 'nlInfoCard':
       return cell(infoCard(it, t), `8px ${PAD}px 20px`);
     case 'nlList':
@@ -262,13 +281,13 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
 }
 
 /** The oval (or outlined) button; Outlook draws the oval as a rectangle. */
-function button(b: Any, t: Theme): string {
+function button(b: Any, t: Theme, align = 'center'): string {
   const href = safeUrl(b.url) ?? '#';
   const outline = b.style === 'outline';
   const td = outline
     ? `border:1px solid ${b.accent ? t.accent : t.line};border-radius:8px;padding:8px 18px;${b.accent ? `background-color:${t.accent};` : ''}`
     : `background-color:${b.accent ? t.accent : t.buttonBg};border-radius:50%;padding:11px 24px;`;
-  return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;"><tr><td class="${outline ? 'button-outline' : 'pill'}" align="center" style="${td}"><a href="${esc(href)}" style="color:${b.accent ? '#000000' : outline ? t.text : t.buttonText};font-family:${FONT};font-size:15px;font-weight:600;line-height:115%;text-decoration:none;">${lines(b.label)}</a></td></tr></table>`;
+  return `<table role="presentation"${align === 'left' ? '' : ' align="center"'} cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;"><tr><td class="${outline ? 'button-outline' : 'pill'}" align="center" style="${td}"><a href="${esc(href)}" style="color:${b.accent ? '#000000' : outline ? t.text : t.buttonText};font-family:${FONT};font-size:15px;font-weight:600;line-height:115%;text-decoration:none;">${lines(b.label)}</a></td></tr></table>`;
 }
 
 function infoCard(c: Any, base: Theme): string {
@@ -292,10 +311,18 @@ function infoCard(c: Any, base: Theme): string {
 
 const BG = (t: Theme, name?: string) => (name === 'highlight' ? t.highlight : name === 'accent' ? t.accent : name === 'header' ? t.header : '');
 
-function column(col: Any | undefined, width: number, t: Theme, o: RenderOptions): string {
-  const inner = (col?.items ?? []).map((it: Any) => item(it, width - PAD * 2, t, o)).join('');
+function column(col: Any | undefined, width: number, t: Theme, o: RenderOptions, besideHeadline = false): string {
+  const items: Any[] = col?.items ?? [];
+  const beside = (i: number) => items[i]?._type === 'nlImage' && items[i].width === 'small' && items[i - 1]?._type === 'nlButton';
+  const inner =
+    (besideHeadline && items[0]?._type === 'nlText' ? HEADLINE_LEAD : '') +
+    items.map((it, i) => (beside(i) ? '' : beside(i + 1) ? buttonAndImage(it, items[i + 1], t, o) : item(it, width - PAD * 2, t, o))).join('');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${inner || '<tr><td>&nbsp;</td></tr>'}</table>`;
 }
+
+/** Text beside a headline starts level with it: the headline has 20 px above. */
+const HEADLINE_LEAD = '<tr><td style="height:22px;font-size:0;line-height:22px;">&nbsp;</td></tr>';
+const opensWithHeadline = (col: Any | undefined) => col?.items?.[0]?._type === 'nlHeadline';
 
 /**
  * One or two columns (the row's `columns` list, at most two). Two stack into
@@ -310,13 +337,13 @@ function row(s: Any, t: Theme, o: RenderOptions): string {
     return `<tr><td style="${style}" align="left">${column(first, SHEET, t, o)}</td></tr>`;
   }
   const valign = s.align === 'middle' ? 'middle' : 'top';
-  const col = (c: Any) =>
-    `<div class="col" style="display:inline-block;width:100%;max-width:${COL}px;vertical-align:${valign};text-align:left;">${column(c, COL, t, o)}</div>`;
+  const col = (c: Any, other: Any) =>
+    `<div class="col" style="display:inline-block;width:100%;max-width:${COL}px;vertical-align:${valign};text-align:left;">${column(c, COL, t, o, opensWithHeadline(other))}</div>`;
   return `<tr><td style="${style}" align="center">
 <!--[if mso]><table role="presentation" width="${SHEET}" cellpadding="0" cellspacing="0" border="0"><tr><td width="${COL}" valign="${valign}"><![endif]-->
-${col(first)}
+${col(first, second)}
 <!--[if mso]></td><td width="${COL}" valign="${valign}"><![endif]-->
-${col(second)}
+${col(second, first)}
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>`;
 }
