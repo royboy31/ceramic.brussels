@@ -266,6 +266,9 @@ export function NewsletterPane({ document, documentId }: Props) {
           style={{
             display: 'block',
             width: WIDTHS[width],
+            // The Studio caps a frame at its container (max-width: 100%), which
+            // left a desktop email narrow enough to stack its columns.
+            maxWidth: 'none',
             height: room.height / scale,
             marginLeft: Math.max(0, (room.width - WIDTHS[width] * scale) / 2),
             transform: `scale(${scale})`,
