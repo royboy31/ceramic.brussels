@@ -49,10 +49,12 @@ export const award = defineType({
       title: 'Granted by',
       type: 'reference',
       to: [{ type: 'partner' }],
-      // Granted by, winning gallery and citation are kept for the imported
-      // data but hidden: the awards tab shows name, laureates, outcome, text
-      // and image, nothing else.
-      hidden: true,
+      // Both awards pages draw its website pill and logo under the text
+      // (Gilles, 2026-10-03); the field was hidden until Félicie asked for
+      // them on the 2027 awards (2026-12-01). The citation stays hidden: no
+      // page shows it.
+      description:
+        'The partner whose logo and website button appear under this award. Both come from the partner itself: its Logo and its Website.',
     }),
     defineField({
       name: 'laureates',
