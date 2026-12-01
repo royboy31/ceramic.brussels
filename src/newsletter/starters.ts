@@ -110,7 +110,6 @@ const vip = [
       [headline('The latest exclusive news, straight to our VIPs, every month in your mailbox.')],
       [text(p('With this exclusive newsletter, be the first to hear our news. Every month, and sometimes more often, discover the initiatives our partners have in store for you, what’s new in our programme, and your upcoming VIP events.', 'italic'))],
     ],
-    { align: 'middle' },
   ),
   rule(),
   row(
@@ -130,7 +129,7 @@ const vip = [
       subtitle('Discovery Tours by Puilaetco'),
       text(p('Main partner of the fair since its very first edition, Puilaetco offers our VIP guests the Discovery Tours: guided walks through the aisles of the fair, led by specialised guides and equipped with audio headsets, to explore the diversity of this fourth edition. Designed as exploratory journeys, the tours offer a unique way to experience the galleries’ presentations and the fair’s programme.', 'dropcap')),
       button('book your\nDiscovery Tour\n→ here ←', `${SITE}/vip/programme/`),
-      image('Discovery Tours by Puilaetco', 'discoveryTours'),
+      { ...image('Discovery Tours by Puilaetco', 'discoveryTours'), width: 'small' },
     ],
     [
       card(
@@ -284,7 +283,6 @@ const galleries = [
       [headline('We are happy to announce the participating galleries of ceramic brussels 2027!')],
       [text(p('After two rounds of applications and a rigorous selection process, we are proud to present 65 Belgian and international exhibitors of outstanding quality, showcasing more than 150 international artists and a remarkable selection of artworks.', 'italic'))],
     ],
-    { align: 'middle' },
   ),
   row([
     [
