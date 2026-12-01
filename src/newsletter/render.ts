@@ -195,7 +195,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
   switch (it?._type) {
     case 'nlLabel':
       return cell(
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="label" style="background-color:${t.labelBg};color:${t.labelText};font-family:${FONT};font-size:${t.labelSize}px;font-weight:500;padding:3px 5px 2px;text-transform:uppercase;letter-spacing:0.2px;line-height:120%;">${lines(it.text)}</td></tr></table>`,
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="label" style="background-color:${it.accent ? t.accent : t.labelBg};color:${it.accent ? '#000000' : t.labelText};font-family:${FONT};font-size:${t.labelSize}px;font-weight:500;padding:3px 5px 2px;text-transform:uppercase;letter-spacing:0.2px;line-height:120%;">${lines(it.text)}</td></tr></table>`,
         `8px ${PAD}px 12px`,
       );
     case 'nlSubtitle':
@@ -231,9 +231,9 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
       );
     case 'nlOffer':
       return cell(
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:2px dotted ${t.line};">
-          ${it.title ? `<tr><td align="right" style="padding:12px 10px 6px;font-family:${FONT};font-size:19px;font-weight:600;font-style:italic;color:${t.subtitle};">${lines(it.title)}</td></tr>` : ''}
-          <tr><td class="text" style="padding:0 10px 10px;color:${t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t)}</td></tr>
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:${it.accent ? `3px dotted ${t.accent}` : `2px dotted ${t.line}`};">
+          ${it.title ? `<tr><td align="${it.accent ? 'left' : 'right'}" style="padding:${it.accent ? '6px 10px 2px' : '12px 10px 6px'};font-family:${FONT};font-size:${it.accent ? 17 : 19}px;font-weight:600;font-style:italic;color:${it.accent ? t.accent : t.subtitle};">${lines(it.title)}</td></tr>` : ''}
+          <tr><td class="text" style="padding:0 10px 10px;color:${it.accent ? t.accent : t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t)}</td></tr>
           ${it.button?.label ? `<tr><td align="center" style="padding:4px 10px 18px;">${button(it.button, t)}</td></tr>` : ''}
         </table>`,
         `8px ${PAD}px 20px`,
@@ -266,12 +266,14 @@ function button(b: Any, t: Theme): string {
   const href = safeUrl(b.url) ?? '#';
   const outline = b.style === 'outline';
   const td = outline
-    ? `border:1px solid ${t.line};border-radius:8px;padding:8px 18px;`
-    : `background-color:${t.buttonBg};border-radius:50%;padding:11px 24px;`;
-  return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;"><tr><td class="${outline ? 'button-outline' : 'pill'}" align="center" style="${td}"><a href="${esc(href)}" style="color:${outline ? t.text : t.buttonText};font-family:${FONT};font-size:15px;font-weight:600;line-height:115%;text-decoration:none;">${lines(b.label)}</a></td></tr></table>`;
+    ? `border:1px solid ${b.accent ? t.accent : t.line};border-radius:8px;padding:8px 18px;${b.accent ? `background-color:${t.accent};` : ''}`
+    : `background-color:${b.accent ? t.accent : t.buttonBg};border-radius:50%;padding:11px 24px;`;
+  return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;"><tr><td class="${outline ? 'button-outline' : 'pill'}" align="center" style="${td}"><a href="${esc(href)}" style="color:${b.accent ? '#000000' : outline ? t.text : t.buttonText};font-family:${FONT};font-size:15px;font-weight:600;line-height:115%;text-decoration:none;">${lines(b.label)}</a></td></tr></table>`;
 }
 
-function infoCard(c: Any, t: Theme): string {
+function infoCard(c: Any, base: Theme): string {
+  // Filled: black on the second colour, as Basel's.
+  const t: Theme = c.filled ? { ...base, line: '#000000', text: '#000000' } : base;
   const rows = (c.rows ?? [])
     .map(
       (r: Any) =>
@@ -279,7 +281,7 @@ function infoCard(c: Any, t: Theme): string {
          <tr><td style="padding:1px 0 6px;font-family:${FONT};font-size:13px;color:${t.text};line-height:140%;">${lines(r.value)}</td></tr>`,
     )
     .join('');
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${t.line};"><tr><td style="padding:12px 10px 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${c.filled ? `background-color:${t.accent};` : `border:1px solid ${t.line};`}"><tr><td style="padding:12px 10px 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
     ${c.title ? `<tr><td align="right" style="padding-bottom:8px;font-family:${FONT};font-size:17px;font-weight:500;color:${t.text};text-decoration:underline;text-underline-offset:3px;text-transform:uppercase;">${esc(c.title)}</td></tr>` : ''}
     ${rows}
     ${c.note ? `<tr><td align="center" style="padding-top:6px;"><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td style="border:2px dotted ${t.line};border-radius:40px;padding:4px 14px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};">${esc(c.note)}</td></tr></table></td></tr>` : ''}
@@ -333,9 +335,9 @@ function section(s: Any, t: Theme, o: RenderOptions, site: string): string {
       }</td></tr>`;
     }
     case 'nlHeader':
-      return `<tr><td style="background-color:${t.header || t.sheet};${t.header ? `background-image:linear-gradient(180deg,${t.header} 0%,${t.header} 55%,${t.sheet} 100%);` : ''}padding:22px ${PAD}px 18px;font-family:${FONT};color:${t.header ? t.headerText : t.headline};">
-        <div class="title" style="font-size:44px;font-weight:900;line-height:105%;letter-spacing:-0.5px;">${lines(s.title)}</div>
-        ${s.edition ? `<div class="edition" style="padding-top:6px;font-size:26px;font-weight:400;font-style:italic;line-height:115%;">${lines(s.edition)}</div>` : ''}
+      return `<tr><td style="background-color:${t.header || t.sheet};${t.header ? `background-image:linear-gradient(180deg,${t.header} 0%,${t.header} 55%,${t.sheet} 100%);` : ''}padding:22px ${PAD}px 28px;font-family:${FONT};color:${t.header ? t.headerText : t.headline};">
+        <div class="title" style="font-size:${t.titleSize}px;font-weight:${t.titleItalic ? 600 : 900};${t.titleItalic ? 'font-style:italic;' : ''}line-height:102%;letter-spacing:${t.titleItalic ? -1.5 : -0.6}px;">${lines(s.title)}</div>
+        ${s.edition ? `<div class="edition" style="padding-top:2px;font-size:31px;font-weight:400;text-transform:uppercase;line-height:110%;">${lines(s.edition)}</div>` : ''}
       </td></tr>`;
     case 'nlHero':
       return hero(s, t, o, site);
@@ -475,7 +477,8 @@ function head(doc: Any, t: Theme, site: string): string {
     .col-pad { padding-left: 20px !important; padding-right: 20px !important; }
     .hero-top { height: 150px !important; }
     .hero-title { font-size: 32px !important; }
-    .title { font-size: 32px !important; }
+    .title { font-size: ${t.titleItalic ? 50 : 32}px !important; }
+    .edition { font-size: 22px !important; }
     .headline { font-size: 22px !important; }
     .img-fluid { width: 100% !important; max-width: 100% !important; }
     .footer-cell { display: block !important; width: 100% !important; text-align: center !important; padding: 8px 0 !important; }

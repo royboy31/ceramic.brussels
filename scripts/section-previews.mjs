@@ -64,6 +64,24 @@ const BLOCKS = {
   applicationFormSection: () => `${[0, 1].map((r) => [0, 1].map((c) => `${line(M + c * 144, 44 + r * 52, 60, 6, MUTED)}${rule(M + c * 144, 70 + r * 52, 128)}`).join('')).join('')}${pill(M, 158, 70, INK)}`,
   newsletterSection: () => `${line(M, 44, 120, 10)}${line(M, 92, 60, 6, MUTED)}${rule(M, 118, 160)}${pill(M + 176, 104, 86, INK)}`,
   embedSection: () => `<rect x="${M}" y="30" width="${CW}" height="140" fill="${PAPER}" stroke="${INK}" stroke-width="2" stroke-dasharray="6 4"/>${line(M + 16, 46, 60, 6, MUTED)}${rect(M + 16, 62, CW - 32, 92, '#eeeeee')}<text x="${W / 2}" y="114" text-anchor="middle" font-family="sans-serif" font-size="16" fill="${INK}">https://…</text>`,
+  // The newsletter's sections and column items (schemaTypes/documents/newsletter.tsx).
+  nlHeader: () => `${rect(0, 40, W, 110, ACID)}${line(M, 72, 220, 20)}${line(M, 106, 120, 10)}`,
+  nlBanner: () => `${rect(0, 76, W, 48, ACID)}${line(W / 2 - 80, 95, 160, 10)}`,
+  nlHero: () => `${picture(0, 20, W, 160)}${line(M, 144, 190, 18, PAPER)}`,
+  nlRow: () => `${rect(M, 30, 128, 18, INK)}${text(M, 60, 128, 5)}${picture(M + 144, 30, 128, 90)}${text(M + 144, 134, 128, 3)}`,
+  nlRule: () => `${text(M, 40, CW, 3)}${rule(M, 99, CW)}${text(M, 124, CW, 3)}`,
+  nlPartners: () => `${rect(M, 70, 128, 60, MUTED)}${line(M + 24, 94, 80, 12, '#b0b0b0')}${rect(M + 144, 70, 128, 60, MUTED)}${line(M + 168, 94, 80, 12, '#b0b0b0')}`,
+  nlLabel: () => `${rect(M, 82, CW, 36, INK)}${line(M + 14, 94, 130, 12, PAPER)}`,
+  nlSubtitle: () => `${line(M, 92, 170, 14)}${dot(M + 188, 99, 6)}`,
+  nlHeadline: () => `${line(M, 60, CW, 20)}${line(M, 90, CW, 20)}${line(M, 120, 150, 20)}`,
+  nlText: () => text(M, 50, CW, 9),
+  nlList: () => [0, 1, 2, 3].map((i) => `${rule(M, 46 + i * 34, CW)}<text x="${M}" y="${69 + i * 34}" font-family="sans-serif" font-size="14" fill="${INK}">↘</text>${line(M + 22, 60 + i * 34, 150 + (i % 2) * 40, 8, MUTED)}`).join('') + rule(M, 46 + 4 * 34 - 2, CW),
+  nlImage: () => picture(M, 30, CW, 140),
+  nlButton: () => `<ellipse cx="${W / 2}" cy="100" rx="86" ry="42" fill="${INK}"/>${line(W / 2 - 44, 86, 88, 8, PAPER)}${line(W / 2 - 30, 104, 60, 8, PAPER)}`,
+  nlInfoCard: () => `<rect x="${M}" y="24" width="${CW}" height="152" fill="${PAPER}" stroke="${INK}" stroke-width="2"/>${line(W - M - 110, 36, 96, 8)}${[0, 1, 2, 3].map((i) => `${line(M + 14, 60 + i * 28, 50, 8)}${rule(M + 74, 66 + i * 28, CW - 90)}${line(M + 14, 74 + i * 28, 120, 5, MUTED)}`).join('')}`,
+  nlOffer: () => `<rect x="${M}" y="30" width="${CW}" height="140" fill="${PAPER}" stroke="${INK}" stroke-width="4" stroke-dasharray="2 6"/>${line(W - M - 104, 46, 90, 10)}${text(M + 16, 74, CW - 32, 4)}${pill(W / 2 - 46, 134, 92, INK)}`,
+  nlVipCode: () => `${rect(W / 2 - 80, 72, 160, 26, INK)}${line(W / 2 - 64, 81, 128, 8, PAPER)}${line(W / 2 - 56, 116, 112, 10)}`,
+  nlFigures: () => [0, 1, 2].map((i) => `<rect x="${M}" y="${26 + i * 52}" width="${CW}" height="44" fill="${PAPER}" stroke="${INK}" stroke-width="2"/><text x="${M + 12}" y="${60 + i * 52}" font-family="sans-serif" font-size="32" fill="${INK}">${['65', '17', '42%'][i]}</text>${line(W - M - 110, 48 + i * 52, 96, 8, MUTED)}`).join(''),
 };
 
 fs.mkdirSync(OUT, { recursive: true });

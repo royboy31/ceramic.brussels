@@ -56,6 +56,11 @@ newsletter made from one is a copy. The VIP one does not carry the hotel's
 code, which must not enter the public dataset; it points to the hotel deal
 page instead.
 
+Their pictures are in the Sanity library (`src/newsletter/starterImages.ts`,
+written by `scripts/newsletter-starter-images.mjs`). Sections and column
+content are added from a grid of wireframes, as on the website's pages
+(`npm run previews` draws them).
+
 ## The attribute budget
 
 Sanity's free plan caps the dataset at **2,000 attributes**: every distinct
@@ -113,8 +118,8 @@ project can use it (the same check as the VIP guest list,
 - **Lilanga**: match each block's markup in `render.ts` to the four
   templates (spacing, the monthly and Basel headers, the galleries title
   GIF, the video still), and check the themes' values.
-- Pictures for the four starters: each slot is empty, marked by a grey box
-  in the preview.
+- A lighter title picture for the galleries starter (the original GIF is
+  8.4 MB; its slot is empty, a grey box in the preview).
 - Test sends to Gmail, Outlook (Windows and Mac) and iPhone.
 - Noi Grotesk licence for email (Léo), and the italic files.
 - Like all content here, a saved newsletter is readable through the public
