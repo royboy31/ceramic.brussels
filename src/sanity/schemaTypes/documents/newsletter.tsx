@@ -339,9 +339,10 @@ const picker = (groups: { name: string; title: string; of: string[] }[]) => ({
 
 const ITEM_TYPES = ['nlLabel', 'nlSubtitle', 'nlHeadline', 'nlText', 'nlButton', 'nlImage', 'nlInfoCard', 'nlList', 'nlOffer', 'nlVipCode', 'nlFigures'];
 
+const words = (body: any[]) => (body ?? []).map((b: any) => (b.children ?? []).map((c: any) => c.text).join('')).join(' ');
 const summary = (col: any) =>
   (col?.items ?? [])
-    .map((i: any) => i.text ?? i.title ?? i.label ?? (i._type === 'nlImage' ? 'image' : i._type === 'nlVipCode' ? 'VIP code' : ''))
+    .map((i: any) => i.text ?? i.title ?? i.label ?? (i._type === 'nlImage' ? 'image' : i._type === 'nlVipCode' ? 'VIP code' : i._type === 'nlList' ? i.items?.[0] : i._type === 'nlFigures' ? 'key figures' : words(i.body)))
     .filter(Boolean)
     .join(' · ')
     .replace(/\n/g, ' ')
@@ -364,7 +365,7 @@ export const nlColumn = defineType({
       ]),
     }),
   ],
-  preview: { select: { items: 'items' }, prepare: ({ items }) => ({ title: summary({ items }) || 'Empty column', subtitle: `Column · ${(items ?? []).length} items` }) },
+  preview: { select: { items: 'items' }, prepare: ({ items }) => ({ title: summary({ items }) || 'Empty column', subtitle: `Column · ${(items ?? []).length} item${(items ?? []).length === 1 ? '' : 's'}` }) },
 });
 
 /* ------------------------------------------------------------ sections */
