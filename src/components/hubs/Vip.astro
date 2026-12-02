@@ -115,13 +115,13 @@ if (hotelCode && page) {
   page = JSON.parse(JSON.stringify(page).split('{code}').join(String(hotelCode).replace(/[\\"]/g, '')));
 }
 
-/* The programme tab: this edition's VIP events, on-site then off-site. */
+/* The programme tab: this edition's VIP events, one list by day. */
 const listed = tab === 'programme' ? events.filter((e: any) => e.section === 'vip' && e.startsAt) : [];
-const onSite = listed.filter((e: any) => e.venue === 'on-site');
-const offSite = listed.filter((e: any) => e.venue !== 'on-site');
 /*
- * Both halves are set out by day (Félicie, 2026-11-26: the on-site half was
- * by event, the off-site half by day). An event whose date line starts
+ * Set out by day and nothing else (Félicie, 2026-12-02: no "on-site
+ * programme" / "off-site programme" headings; each event says where it is
+ * through its Address instead). Within a day, by start time - the query's
+ * order. An event whose date line starts
  * "everyday" (the aperitivos, the discovery tours) is not tied to its
  * start date and goes under one "everyday" heading after the dated days.
  */
@@ -140,8 +140,7 @@ const byDay = (list: any[]): DayGroup[] => {
   if (daily.length) groups.push({ key: 'everyday', title: t('vip.everyday'), events: daily });
   return groups;
 };
-const onSiteDays = byDay(onSite);
-const offSiteDays = byDay(offSite);
+const programmeDays = byDay(listed);
 /* The date line as the editor typed it ("everyday — 11:00 / 16:00", #15). */
 const whenLine = (e: any) => e.whenText ?? formatTime(e.startsAt, lang);
 const lines = (s: string) => String(s ?? '').split(/\r?\n/);
@@ -465,57 +464,72 @@ const rateLink =
     }
 
     {/* -------------------------------------------------------- programme */}
+    {/* One list by day (Félicie, 2026-12-02): the "on-site programme" and
+        "off-site programme" headings are gone, and every event is drawn as
+        one kind of row - title and time, its address, its text, its pill,
+        the picture on the right. The frames' copy below only stands in
+        until the tab has a page, and keeps the frames' two halves. */}
     {
-      tab === 'programme' && (
-        <section class="group on-site">
-          <h2 class="group-title">{t('vip.venue.on-site')}</h2>
-          {!fromDesign
-            ? onSiteDays.map((g) => (
-                <section class="day">
-                  <h3 class="day-title">{g.title}</h3>
-                  <div class="rows">
+      tab === 'programme' && !fromDesign && (
+        <section class="group programme">
+          {/* Nothing published yet: the date the programme is due
+              (client, 2026-10-21). Publishing an event takes it away. */}
+          {programmeDays.length === 0 && <p class="body-20 tba">{t('vip.offSite.tba')}</p>}
+          {programmeDays.map((g) => (
+            <section class="day">
+              <h3 class="day-title">{g.title}</h3>
+              <div class="rows">
                 {g.events.map((e: any) => (
-                  <article class="row row-half">
-                    <Slideshow
-                      images={e.image?.asset ? [e.image] : []}
-                      aspect={3 / 2}
-                      id={`vip-on-${e._id}`}
-                      label={e.title}
-                      sizes="(max-width: 900px) 100vw, 30vw"
-                      widths={[460, 920]}
-                    />
+                  <article class="row">
                     <div class="row-copy">
-                      <h4 class="event-title ruled" {...styleAttrs(e.titleStyle)}>
-                        {lines(e.title).map((line, k) => (
-                          <>
-                            {k > 0 && <br />}
-                            {line}
-                          </>
-                        ))}
+                      <h4 class="event-line" {...styleAttrs(e.titleStyle)}>
+                        {lines(e.title).join(' ')} — {whenLine(e)}
                       </h4>
-                      {/* "everyday — 11:00 / 16:00" as the editor typed it, where one
-                          datetime cannot say it (#15). */}
-                      <p class="event-when">{whenLine(e)}</p>
+                      {e.address && (
+                        <p class="event-address" {...styleAttrs(e.addressStyle)}>
+                          {lines(e.address).map((line, k) => (
+                            <>
+                              {k > 0 && <br />}
+                              {line}
+                            </>
+                          ))}
+                        </p>
+                      )}
                       {e.description && (
                         <div class="event-text body-20">
                           <PortableText value={e.description} fieldStyle={e.descriptionStyle} />
                         </div>
                       )}
-                      {/* The pill that ends the row, from the event's Link (#14). The
-                          label is a name as often as not - "discover Puilaetco" - so its
-                          capitals stand. */}
+                      {/* The pill that ends the row, from the event's Link (#14).
+                          The label is a name as often as not - "discover
+                          Puilaetco" - so its capitals stand. */}
                       {e.link && (
                         <p class="links">
                           <LinkPill lang={lang} link={e.link} preserveCase />
                         </p>
                       )}
                     </div>
+                    <Slideshow
+                      images={e.image?.asset ? [e.image] : []}
+                      aspect={3 / 2}
+                      id={`vip-ev-${e._id}`}
+                      label={e.title}
+                      sizes="(max-width: 900px) 100vw, 30vw"
+                      widths={[460, 920]}
+                    />
                   </article>
                 ))}
-                  </div>
-                </section>
-              ))
-            : (
+              </div>
+            </section>
+          ))}
+        </section>
+      )
+    }
+
+    {
+      tab === 'programme' && fromDesign && (
+        <section class="group on-site">
+          <h2 class="group-title">{t('vip.venue.on-site')}</h2>
               <div class="rows">
                 {C.programme.onSite.rows.map((row: VipRow) => (
                   <article class="row row-half">
@@ -542,57 +556,15 @@ const rateLink =
                   </article>
                 ))}
               </div>
-            )}
         </section>
       )
     }
 
     {
-      tab === 'programme' && (
+      tab === 'programme' && fromDesign && (
         <section class="group off-site">
           <h2 class="group-title">{t('vip.venue.off-site')}</h2>
-          {/* No off-site event published yet: the title stays, with the date
-              the programme is due (client, 2026-10-21). Publishing the events
-              again brings the rows back and this line goes by itself. */}
-          {!fromDesign && offSiteDays.length === 0 && <p class="body-20 tba">{t('vip.offSite.tba')}</p>}
-          {!fromDesign
-            ? offSiteDays.map((g) => (
-                <section class="day">
-                  <h3 class="day-title">{g.title}</h3>
-                  <div class="rows">
-                    {g.events.map((e: any) => (
-                      <article class="row">
-                        <div class="row-copy">
-                          <h4 class="event-line" {...styleAttrs(e.titleStyle)}>
-                            {lines(e.title).join(' ')} — {whenLine(e)}
-                          </h4>
-                          {e.description && (
-                            <div class="event-text body-20">
-                              <PortableText value={e.description} fieldStyle={e.descriptionStyle} />
-                            </div>
-                          )}
-                          {/* The pill the frame ends every row in, from the event's
-                              Link (#14). */}
-                          {e.link && (
-                            <p class="links">
-                              <LinkPill lang={lang} link={e.link} preserveCase />
-                            </p>
-                          )}
-                        </div>
-                        <Slideshow
-                          images={e.image?.asset ? [e.image] : []}
-                          aspect={3 / 2}
-                          id={`vip-off-${e._id}`}
-                          label={e.title}
-                          sizes="(max-width: 900px) 100vw, 30vw"
-                          widths={[460, 920]}
-                        />
-                      </article>
-                    ))}
-                  </div>
-                </section>
-              ))
-            : C.programme.offSite.days.map((day) => (
+          {C.programme.offSite.days.map((day) => (
                 <section class="day">
                   <h3 class="day-title">{day.title}</h3>
                   <div class="rows">
@@ -938,6 +910,8 @@ const rateLink =
   /* The off-site programme and the lounge's agenda stop short of the right
      edge in the frames - the day rule, the rows and the group rule all end
      on the same line, a fifth in from the page edge. */
+  .programme .day-title,
+  .programme .rows,
   .on-site .day-title,
   .off-site .day-title,
   .on-site .rows,
@@ -946,9 +920,10 @@ const rateLink =
   .agenda .rows {
     max-width: 83%;
   }
-  .off-site .tba {
+  .programme .tba {
     margin: 12px 0 0;
   }
+  .programme .row,
   .off-site .row {
     grid-template-columns: 6fr 4fr;
     gap: 30px;
@@ -1017,6 +992,13 @@ const rateLink =
     line-height: var(--body-lh);
     letter-spacing: 0;
   }
+  /* The event's address, straight under its title and time, in the body
+     text's size - where it is, not another heading (Félicie, 2026-12-02). */
+  .event-address {
+    margin: 6px 0 0;
+    font-size: var(--body-size);
+    line-height: var(--body-lh);
+  }
   /* The programme's date lines are the same BOLD & CAPS line as the
      off-site "KANAL VISIT — 10:30", size, tracking and the 28px under the
      rule (Léonie, 2026-10-21: "everyday — 11:00 / 16:00" sat closer). */
@@ -1082,6 +1064,8 @@ const rateLink =
     }
     .subgroup-title,
     .day-title,
+    .programme .day-title,
+    .programme .rows,
     .on-site .day-title,
     .off-site .day-title,
     .on-site .rows,
@@ -1095,6 +1079,7 @@ const rateLink =
     .row,
     .row-image-first,
     .row-half,
+    .programme .row,
     .on-site .row,
     .off-site .row,
     .agenda .row {

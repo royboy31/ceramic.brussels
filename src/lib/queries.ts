@@ -1190,6 +1190,8 @@ export function getProgramme(lang: LocaleId) {
       "speakers": speakers[]->{ _id, _type, name, "slug": slug.current, _type == "artist" => { ${ARTIST_GALLERY} } },
       // "everyday - 11:00 / 16:00" in place of the formatted time (#15).
       ${styled('whenText')},
+      // Where a VIP event takes place (Félicie, 2026-12-02).
+      ${styled('address')},
       image ${IMAGE},
       // Several pictures per event (#9) and the row's own pill (#14).
       "images": images[] ${IMAGE},
