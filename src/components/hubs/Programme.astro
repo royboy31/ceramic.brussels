@@ -66,6 +66,17 @@ function metaParts(e: any): MetaPart[] {
   else if (e.speakers?.length) parts.push({ prefix: t('programme.speakers'), people: e.speakers });
   return parts;
 }
+/**
+ * The talk's moderator, on its own line under the speakers (Félicie,
+ * 2026-12-03). Editors write the whole line ("Moderated by Pierre Naquin,
+ * Editorial and Publishing Director at AMA."), so it prints as typed; a
+ * name alone gets the translated "moderated by" in front.
+ */
+function moderatorLine(e: any): string {
+  const m = String(e.moderator ?? '').trim();
+  if (!m) return '';
+  return /^(moder|mod[ée]r|gemodereerd)/i.test(m) ? m : `${t('programme.moderatedBy')} ${m}`;
+}
 /** Titles are written with line breaks in the Studio; keep them. */
 const lines = (s: string) => String(s ?? '').split(/\r?\n/);
 
@@ -289,6 +300,7 @@ const altPaths = hubAltPaths('programme', tab);
                           ))}
                         </p>
                       )}
+                      {moderatorLine(e) && <p class="moderator">{moderatorLine(e)}</p>}
                     </div>
                   );
                   // The event's picture and its further pictures (#9) - the
@@ -604,6 +616,11 @@ const altPaths = hubAltPaths('programme', tab);
     margin-top: 16px;
     font-size: var(--body-size);
     line-height: var(--body-lh);
+  }
+  /* The moderator line sits under the speakers line as its follow-on, not
+     as a new paragraph (Félicie, 2026-12-03). */
+  .events p.moderator {
+    margin-top: 6px;
   }
   /* ---------------------------------------------------- exhibition pass */
   /**

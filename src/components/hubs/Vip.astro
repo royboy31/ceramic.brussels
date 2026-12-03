@@ -127,17 +127,37 @@ const listed = tab === 'programme' ? events.filter((e: any) => e.section === 'vi
  */
 const EVERYDAY = /^\s*(every\s?day|tous les jours|elke dag)\b/i;
 const isEveryday = (e: any) => EVERYDAY.test(String(e.whenText ?? ''));
-type DayGroup = { key: string; title: string; events: any[] };
+type VenueGroup = { key: string; name: string; events: any[] };
+type DayGroup = { key: string; title: string; events: any[]; venues: VenueGroup[] };
+/*
+ * Inside a day, one heading per museum or venue (Félicie, 2026-12-03: the
+ * day becomes the big ruled heading, the venues take the place of the old
+ * day headings). A venue is listed where its first event of the day falls;
+ * its events follow in time order. Events without a Venue come first,
+ * under no heading. Matching is on the words, so "MAD Brussels" typed
+ * twice with a stray space is still one venue.
+ */
+const venueKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+const byVenue = (list: any[]): VenueGroup[] => {
+  const groups: VenueGroup[] = [];
+  for (const e of list) {
+    const name = String(e.place ?? '').trim();
+    const key = name ? venueKey(name) : '';
+    let g = groups.find((x) => x.key === key);
+    if (!g) groups.push((g = { key, name, events: [] }));
+    g.events.push(e);
+  }
+  return groups.sort((a, b) => (a.key === '' ? -1 : b.key === '' ? 1 : 0));
+};
 const byDay = (list: any[]): DayGroup[] => {
   const dated = list.filter((e) => !isEveryday(e));
   const days = [...new Set(dated.map((e) => e.startsAt.slice(0, 10)))].sort() as string[];
-  const groups: DayGroup[] = days.map((day) => ({
-    key: day,
-    title: formatDayLong(day, lang),
-    events: dated.filter((e) => e.startsAt.startsWith(day)),
-  }));
+  const groups: DayGroup[] = days.map((day) => {
+    const events = dated.filter((e) => e.startsAt.startsWith(day));
+    return { key: day, title: formatDayLong(day, lang), events, venues: byVenue(events) };
+  });
   const daily = list.filter(isEveryday);
-  if (daily.length) groups.push({ key: 'everyday', title: t('vip.everyday'), events: daily });
+  if (daily.length) groups.push({ key: 'everyday', title: t('vip.everyday'), events: daily, venues: byVenue(daily) });
   return groups;
 };
 const programmeDays = byDay(listed);
@@ -477,49 +497,54 @@ const rateLink =
           {programmeDays.length === 0 && <p class="body-20 tba">{t('vip.offSite.tba')}</p>}
           {programmeDays.map((g) => (
             <section class="day">
-              <h3 class="day-title">{g.title}</h3>
-              <div class="rows">
-                {g.events.map((e: any) => (
-                  <article class="row">
-                    <div class="row-copy">
-                      <h4 class="event-line" {...styleAttrs(e.titleStyle)}>
-                        {lines(e.title).join(' ')} — {whenLine(e)}
-                      </h4>
-                      {e.address && (
-                        <p class="event-address" {...styleAttrs(e.addressStyle)}>
-                          {lines(e.address).map((line, k) => (
-                            <>
-                              {k > 0 && <br />}
-                              {line}
-                            </>
-                          ))}
-                        </p>
-                      )}
-                      {e.description && (
-                        <div class="event-text body-20">
-                          <PortableText value={e.description} fieldStyle={e.descriptionStyle} />
+              <h2 class="group-title day-head">{g.title}</h2>
+              {g.venues.map((v) => (
+                <section class="venue">
+                  {v.name && <h3 class="day-title venue-title">{v.name}</h3>}
+                  <div class="rows">
+                    {v.events.map((e: any) => (
+                      <article class="row">
+                        <div class="row-copy">
+                          <h4 class="event-line" {...styleAttrs(e.titleStyle)}>
+                            {lines(e.title).join(' ')} — {whenLine(e)}
+                          </h4>
+                          {e.address && (
+                            <p class="event-address" {...styleAttrs(e.addressStyle)}>
+                              {lines(e.address).map((line, k) => (
+                                <>
+                                  {k > 0 && <br />}
+                                  {line}
+                                </>
+                              ))}
+                            </p>
+                          )}
+                          {e.description && (
+                            <div class="event-text body-20">
+                              <PortableText value={e.description} fieldStyle={e.descriptionStyle} />
+                            </div>
+                          )}
+                          {/* The pill that ends the row, from the event's Link (#14).
+                              The label is a name as often as not - "discover
+                              Puilaetco" - so its capitals stand. */}
+                          {e.link && (
+                            <p class="links">
+                              <LinkPill lang={lang} link={e.link} preserveCase />
+                            </p>
+                          )}
                         </div>
-                      )}
-                      {/* The pill that ends the row, from the event's Link (#14).
-                          The label is a name as often as not - "discover
-                          Puilaetco" - so its capitals stand. */}
-                      {e.link && (
-                        <p class="links">
-                          <LinkPill lang={lang} link={e.link} preserveCase />
-                        </p>
-                      )}
-                    </div>
-                    <Slideshow
-                      images={e.image?.asset ? [e.image] : []}
-                      aspect={3 / 2}
-                      id={`vip-ev-${e._id}`}
-                      label={e.title}
-                      sizes="(max-width: 900px) 100vw, 30vw"
-                      widths={[460, 920]}
-                    />
-                  </article>
-                ))}
-              </div>
+                        <Slideshow
+                          images={e.image?.asset ? [e.image] : []}
+                          aspect={3 / 2}
+                          id={`vip-ev-${e._id}`}
+                          label={e.title}
+                          sizes="(max-width: 900px) 100vw, 30vw"
+                          widths={[460, 920]}
+                        />
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              ))}
             </section>
           ))}
         </section>
@@ -878,6 +903,25 @@ const rateLink =
   .day {
     margin-top: 44px;
   }
+  /* The VIP programme's day (Félicie, 2026-12-03): the size the old
+     "on-site programme" heading had (.group-title), its rule across the
+     whole page width, and the day's venues under it in the old day
+     headings' style. */
+  .programme .day {
+    margin-top: 72px;
+  }
+  .programme .day:first-child {
+    margin-top: 0;
+  }
+  .programme .day-head {
+    max-width: none;
+  }
+  .programme .venue {
+    margin-top: 44px;
+  }
+  .programme .day-head + .venue {
+    margin-top: 32px;
+  }
   /* The day headings and the on-site titles take the lounge's
      "scenography by MAD Brussels" (.panel-title) style: one title style on
      the VIP pages (client feedback, 2026-09-24). */
@@ -992,12 +1036,19 @@ const rateLink =
     line-height: var(--body-lh);
     letter-spacing: 0;
   }
-  /* The event's address, straight under its title and time, in the body
-     text's size - where it is, not another heading (Félicie, 2026-12-02). */
+  /* The event's address, straight under its title and time - where it
+     is, not another heading (Félicie, 2026-12-02) - and a size under the
+     body text so it reads apart from the event's own text (2026-12-03). */
   .event-address {
     margin: 6px 0 0;
-    font-size: var(--body-size);
-    line-height: var(--body-lh);
+    font-size: 17px;
+    line-height: 1.35;
+    letter-spacing: 0;
+  }
+  @media (max-width: 700px) {
+    .event-address {
+      font-size: 15px;
+    }
   }
   /* The programme's date lines are the same BOLD & CAPS line as the
      off-site "KANAL VISIT — 10:30", size, tracking and the 28px under the
