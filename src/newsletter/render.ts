@@ -26,6 +26,35 @@ export interface RenderOptions {
   siteUrl?: string;
   /** Studio preview only: a grey box where a picture is still to be chosen. */
   placeholders?: boolean;
+  /**
+   * Settings -> "Headings sent as: Pictures". The text each heading is drawn
+   * from goes into `collect`; the drawn pictures come back in `pictures`, by
+   * key. A heading with no picture yet stays live text. Set from the document
+   * by renderNewsletter, not by the caller.
+   */
+  asPictures?: boolean;
+  collect?: TextSpec[];
+  pictures?: Record<string, TextPicture>;
+}
+
+/** One piece of branded text to draw as a picture, in CSS pixels. */
+export interface TextSpec {
+  key: string;
+  text: string;
+  size: number;
+  weight: number;
+  color: string;
+  /** Solid, never transparent: a dark-mode mail app may darken the cell behind it. */
+  bg: string;
+  lineHeight: number;
+  maxWidth: number;
+  align: 'left' | 'center';
+  spacing: number;
+}
+export interface TextPicture {
+  src: string;
+  width: number;
+  height: number;
 }
 
 type Any = Record<string, any>;
@@ -186,6 +215,43 @@ function applyMark(s: string, mark: string, defs: Any[], t: Theme): string {
   return s;
 }
 
+/* ---------------------------------------------- headings as pictures */
+
+/** Two FNV-1a hashes of what the picture shows: same words, same look, same key. */
+function keyOf(spec: Omit<TextSpec, 'key'>): string {
+  const s = JSON.stringify(['v1', spec.text, spec.size, spec.weight, spec.color, spec.bg, spec.lineHeight, spec.maxWidth, spec.align, spec.spacing]);
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < s.length; i++) {
+    a = Math.imul(a ^ s.charCodeAt(i), 0x01000193);
+    b = Math.imul(b ^ s.charCodeAt(i), 0x811c9dc5);
+  }
+  return `nlt-${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+
+/**
+ * Live text, or - on a newsletter sent as pictures - its picture, with the
+ * live text kept for Outlook on Windows only (it reads `[if mso]`, every
+ * other app reads the other half). So Outlook, the one app that blocks
+ * pictures by default, never shows a "download pictures" box in place of a
+ * heading. Elsewhere, pictures blocked, the alt text is the words in the
+ * heading's colour and size. A merge tag (*|FNAME|*) must stay text.
+ */
+function branded(live: string, spec: Omit<TextSpec, 'key'>, o: RenderOptions, href?: string | null): string {
+  if (!o.asPictures || !spec.text.trim() || spec.text.includes('*|')) return live;
+  const full: TextSpec = { ...spec, key: keyOf(spec) };
+  if (o.collect && !o.collect.some((s) => s.key === full.key)) o.collect.push(full);
+  const p = o.pictures?.[full.key];
+  if (!p) return live;
+  const alt = esc(spec.text).replace(/\r?\n/g, ' ');
+  let tag = `<img src="${esc(p.src)}" width="${p.width}" height="${p.height}" alt="${alt}" style="display:block;${spec.align === 'center' ? 'margin:0 auto;' : ''}width:${p.width}px;max-width:100%;height:auto;border:0;font-family:Helvetica,Arial,sans-serif;font-size:${spec.size}px;font-weight:${spec.weight >= 600 ? 'bold' : 'normal'};line-height:${spec.lineHeight}px;color:${spec.color};">`;
+  if (href) tag = `<a href="${esc(href)}" style="text-decoration:none;color:${spec.color};">${tag}</a>`;
+  return `<!--[if mso]>${live}<![endif]--><!--[if !mso]><!-->${tag}<!--<![endif]-->`;
+}
+
+/** The colour behind an item: its row's band, else the sheet. */
+const ground = (t: Theme) => t.ground || t.sheet;
+
 /* ------------------------------------------------------------- items */
 
 /** The small logo beside a button, and alone when no button is above it. */
@@ -203,7 +269,7 @@ function smallImage(it: Any, t: Theme, o: RenderOptions): string {
 function buttonAndImage(b: Any, pic: Any, t: Theme, o: RenderOptions): string {
   const small = smallImage(pic, t, o);
   if (!small) return item(b, 0, t, o);
-  return `<tr><td class="col-pad" style="padding:4px ${PAD}px 20px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" align="left">${button(b, t, 'left')}</td><td valign="middle" align="right" width="${SMALL}" style="width:${SMALL}px;">${small}</td></tr></table></td></tr>`;
+  return `<tr><td class="col-pad" style="padding:4px ${PAD}px 20px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" align="left">${button(b, t, o, 'left')}</td><td valign="middle" align="right" width="${SMALL}" style="width:${SMALL}px;">${small}</td></tr></table></td></tr>`;
 }
 
 /** What goes inside a column, at `width` px of content. */
@@ -211,21 +277,33 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
   const cell = (inner: string, pad = `0 ${PAD}px 14px`, extra = '') =>
     `<tr><td class="col-pad"${extra || (t.centre ? ' align="center"' : '')} style="padding:${pad};${t.centre ? 'text-align:center;' : ''}">${inner}</td></tr>`;
   switch (it?._type) {
-    case 'nlLabel':
+    case 'nlLabel': {
+      const bg = it.accent ? t.accent : t.labelBg;
+      const ink = it.accent ? '#000000' : t.labelText;
+      const words = branded(
+        lines(it.text),
+        { text: String(it.text ?? '').toUpperCase(), size: t.labelSize, weight: 500, color: ink, bg, lineHeight: Math.round(t.labelSize * 1.2), maxWidth: width - 10, align: t.centre ? 'center' : 'left', spacing: 0.2 },
+        o,
+      );
       return cell(
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="label" style="background-color:${it.accent ? t.accent : t.labelBg};color:${it.accent ? '#000000' : t.labelText};font-family:${FONT};font-size:${t.labelSize}px;font-weight:500;padding:3px 5px 2px;text-transform:uppercase;letter-spacing:0.2px;line-height:120%;">${lines(it.text)}</td></tr></table>`,
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="label" style="background-color:${bg};color:${ink};font-family:${FONT};font-size:${t.labelSize}px;font-weight:500;padding:3px 5px 2px;text-transform:uppercase;letter-spacing:0.2px;line-height:120%;">${words}</td></tr></table>`,
         `8px ${PAD}px 12px`,
       );
+    }
     case 'nlSubtitle':
       return cell(
         `<div class="subtitle" style="color:${t.subtitle};font-family:${FONT};font-size:${t.subtitleSize}px;font-weight:600;font-style:${it.upright ? 'normal' : 'italic'};line-height:120%;">${lines(it.text)}${it.dot === false ? '' : ' &#9679;'}</div>`,
         `2px ${PAD}px 10px`,
       );
-    case 'nlHeadline':
-      return cell(
-        `<div class="headline" style="color:${t.headline};font-family:${FONT};font-size:${it.size ?? t.headlineSize}px;font-weight:900;line-height:118%;">${lines(it.text)}</div>`,
-        `20px ${PAD}px 16px`,
+    case 'nlHeadline': {
+      const size = Number(it.size ?? t.headlineSize);
+      const words = branded(
+        lines(it.text),
+        { text: String(it.text ?? ''), size, weight: 900, color: t.headline, bg: ground(t), lineHeight: Math.round(size * 1.18), maxWidth: width, align: t.centre ? 'center' : 'left', spacing: 0 },
+        o,
       );
+      return cell(`<div class="headline" style="color:${t.headline};font-family:${FONT};font-size:${size}px;font-weight:900;line-height:118%;">${words}</div>`, `20px ${PAD}px 16px`);
+    }
     case 'nlText':
       return cell(`<div class="text" style="color:${t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t)}</div>`);
     case 'nlImage': {
@@ -235,7 +313,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
       return tag ? cell(tag + credit, `8px ${PAD}px 18px`) : '';
     }
     case 'nlButton':
-      return cell(button(it, t, it.align), `4px ${PAD}px 20px`, ` align="${it.align === 'left' ? 'left' : 'center'}"`);
+      return cell(button(it, t, o, it.align), `4px ${PAD}px 20px`, ` align="${it.align === 'left' ? 'left' : 'center'}"`);
     case 'nlInfoCard':
       return cell(infoCard(it, t), `8px ${PAD}px 20px`);
     case 'nlList':
@@ -253,7 +331,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:${it.accent ? `3px dotted ${t.accent}` : `2px dotted ${t.line}`};">
           ${it.title ? `<tr><td align="${it.accent ? 'left' : 'right'}" style="padding:${it.accent ? '6px 10px 2px' : '12px 10px 6px'};font-family:${FONT};font-size:${it.accent ? 17 : 19}px;font-weight:600;font-style:italic;color:${it.accent ? t.accent : t.subtitle};">${lines(it.title)}</td></tr>` : ''}
           <tr><td class="text" style="padding:0 10px 10px;color:${it.accent ? t.accent : t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t)}</td></tr>
-          ${it.button?.label ? `<tr><td align="center" style="padding:4px 10px 18px;">${button(it.button, t)}</td></tr>` : ''}
+          ${it.button?.label ? `<tr><td align="center" style="padding:4px 10px 18px;">${button(it.button, t, o)}</td></tr>` : ''}
         </table>`,
         `8px ${PAD}px 20px`,
       );
@@ -281,13 +359,22 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
 }
 
 /** The oval (or outlined) button; Outlook draws the oval as a rectangle. */
-function button(b: Any, t: Theme, align = 'center'): string {
+function button(b: Any, t: Theme, o: RenderOptions, align = 'center'): string {
   const href = safeUrl(b.url) ?? '#';
   const outline = b.style === 'outline';
   const td = outline
     ? `border:1px solid ${b.accent ? t.accent : t.line};border-radius:8px;padding:8px 18px;${b.accent ? `background-color:${t.accent};` : ''}`
     : `background-color:${b.accent ? t.accent : t.buttonBg};border-radius:50%;padding:11px 24px;`;
-  return `<table role="presentation"${align === 'left' ? '' : ' align="center"'} cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;"><tr><td class="${outline ? 'button-outline' : 'pill'}" align="center" style="${td}"><a href="${esc(href)}" style="color:${b.accent ? '#000000' : outline ? t.text : t.buttonText};font-family:${FONT};font-size:15px;font-weight:600;line-height:115%;text-decoration:none;">${lines(b.label)}</a></td></tr></table>`;
+  const ink = b.accent ? '#000000' : outline ? t.text : t.buttonText;
+  const fill = b.accent ? t.accent : outline ? ground(t) : t.buttonBg;
+  // The oval stays code (Outlook squares it); only the words become a picture.
+  const words = branded(
+    `<a href="${esc(href)}" style="color:${ink};font-family:${FONT};font-size:15px;font-weight:600;line-height:115%;text-decoration:none;">${lines(b.label)}</a>`,
+    { text: String(b.label ?? ''), size: 15, weight: 600, color: ink, bg: fill, lineHeight: 17, maxWidth: 560, align: 'center', spacing: 0 },
+    o,
+    href,
+  );
+  return `<table role="presentation"${align === 'left' ? '' : ' align="center"'} cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;"><tr><td class="${outline ? 'button-outline' : 'pill'}" align="center" style="${td}">${words}</td></tr></table>`;
 }
 
 function infoCard(c: Any, base: Theme): string {
@@ -335,7 +422,7 @@ const opensWithHeadline = (col: Any | undefined) => col?.items?.[0]?._type === '
 function row(s: Any, base: Theme, o: RenderOptions): string {
   const bg = BG(base, s.background);
   const coloured = bg && (s.background === 'highlight' || s.background === 'accent' || (s.background === 'header' && base.header));
-  const t: Theme = { ...(coloured ? onColour(base) : base), centre: s.textAlign === 'center' };
+  const t: Theme = { ...(coloured ? onColour(base) : base), centre: s.textAlign === 'center', ground: bg || base.sheet };
   // Style tab: a frame sets the row in from the edges, the columns shrink to fit.
   const border = s.frame === 'line' ? 1 : s.frame === 'dotted' ? 2 : 0;
   const inset = border ? PAD : 0;
@@ -561,6 +648,7 @@ function head(doc: Any, t: Theme, site: string): string {
 /** The whole email. `doc` is a newsletter document, draft or published. */
 export function renderNewsletter(doc: Any, o: RenderOptions): string {
   const t = themeOf(doc.theme);
+  o = { ...o, asPictures: doc.headingsAs === 'images' };
   const site = (o.siteUrl ?? 'https://www.ceramic.brussels').replace(/\/$/, '');
   const body = (doc.sections ?? [])
     .filter((s: Any) => !s?.hidden)

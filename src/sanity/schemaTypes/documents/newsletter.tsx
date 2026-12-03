@@ -645,6 +645,22 @@ export const newsletter = defineType({
       description: 'Leave empty for the template’s own.',
     }),
     defineField({
+      name: 'headingsAs',
+      title: 'Headings sent as',
+      type: 'string',
+      group: 'settings',
+      options: {
+        list: [
+          { title: 'Text: Noi Grotesk where the mail app can show it (Apple Mail, iPhone), Helvetica or Arial elsewhere (Gmail, Outlook)', value: 'text' },
+          { title: 'Pictures: labels, headlines and button words drawn in Noi Grotesk, so they look the same in Gmail too', value: 'images' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'text',
+      description:
+        'Pictures are drawn when you send a test or prepare. Outlook on Windows, which blocks pictures, still gets the words as text; elsewhere, with pictures blocked, the words show in the heading’s colour. Body text, the VIP code and the footer are always text.',
+    }),
+    defineField({
       name: 'sections',
       title: 'Sections',
       type: 'array',
