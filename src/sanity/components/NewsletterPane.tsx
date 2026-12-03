@@ -273,16 +273,16 @@ export function NewsletterPane({ document, documentId }: Props) {
     run('send', async () => {
       if (!prepared) return;
       const answer = await api({ action: 'send', campaignId: prepared.campaignId, expectRecipients: prepared.recipients });
-      const where = `${answer.recipients} recipients on ${prepared.listName || 'the chosen audience'}`;
+      const where = `${people(answer.recipients)} on ${prepared.listName || 'the chosen audience'}`;
       if (isTestList(prepared.listName)) {
         // A send to the TEST audience does not use the newsletter up: the
         // next Prepare makes a fresh campaign (the route never reuses a sent
         // one), so the real send stays possible.
         await record({ status: 'tested', archiveUrl: answer.archiveUrl }, 'sent to test list', where);
-        setNotice(`Sent to the ${answer.recipients} people on ${prepared.listName}. This newsletter can still go to the real audience.`);
+        setNotice(`Sent to ${people(answer.recipients)} on ${prepared.listName}. This newsletter can still go to the real audience.`);
       } else {
         await record({ status: answer.status, archiveUrl: answer.archiveUrl }, 'sent', where);
-        setNotice(`Sent to ${answer.recipients} people on ${prepared.listName}. Mailchimp is delivering it now.`);
+        setNotice(`Sent to ${people(answer.recipients)} on ${prepared.listName}. Mailchimp is delivering it now.`);
       }
       setConfirming(false);
       setPrepared(null);
@@ -436,19 +436,28 @@ export function NewsletterPane({ document, documentId }: Props) {
                   {unpublished && <Text size={1}>Publish your changes first: what goes out must be what the document says.</Text>}
                   <Flex gap={2}>
                     <Button text="Prepare" mode="ghost" onClick={prepare} disabled={!listId || unpublished || !!busy} icon={busy === 'prepare' ? Spinner : undefined} />
-                    {prepared && (
+                    {prepared && prepared.recipients !== 0 && (
                       <Button
-                        text={`Send to ${prepared.recipients} people…`}
+                        text={`Send to ${people(prepared.recipients)}…`}
                         tone="critical"
                         onClick={() => setConfirming(true)}
                         disabled={!prepared.ready || unpublished || !!busy}
                       />
                     )}
                   </Flex>
-                  {prepared && (
+                  {prepared && prepared.recipients === 0 && (
+                    <Card padding={3} radius={2} tone="caution" border>
+                      <Text size={1}>
+                        Nobody on {prepared.listName} matches this selection
+                        {prepared.segment ? ` (${prepared.segment})` : ''}, so there is nothing to send. Tick other tags, or choose
+                        “any of these tags”, and prepare again.
+                      </Text>
+                    </Card>
+                  )}
+                  {prepared && prepared.recipients !== 0 && (
                     <Text size={1}>
                       Ready in Mailchimp for {prepared.listName}
-                      {prepared.segment ? ` (${prepared.segment})` : ''}: {prepared.recipients} recipients.
+                      {prepared.segment ? ` (${prepared.segment})` : ''}: {people(prepared.recipients)}.
                       {!prepared.ready && ` Mailchimp says it is not ready: ${prepared.problems.join(' ')}`}
                     </Text>
                   )}
@@ -477,12 +486,12 @@ export function NewsletterPane({ document, documentId }: Props) {
           <Box padding={4}>
             <Stack gap={4}>
               <Text>
-                “{doc.subject}” goes to <strong>{prepared.recipients} people</strong> in {prepared.listName}
+                “{doc.subject}” goes to <strong>{people(prepared.recipients)}</strong> in {prepared.listName}
                 {prepared.segment ? ` (${prepared.segment})` : ''}. This cannot be undone.
               </Text>
               <Flex gap={2} justify="flex-end">
                 <Button text="Cancel" mode="ghost" onClick={() => setConfirming(false)} />
-                <Button text={`Send to ${prepared.recipients} people`} tone="critical" onClick={send} disabled={!!busy} icon={busy === 'send' ? Spinner : undefined} />
+                <Button text={`Send to ${people(prepared.recipients)}`} tone="critical" onClick={send} disabled={!!busy} icon={busy === 'send' ? Spinner : undefined} />
               </Flex>
             </Stack>
           </Box>
@@ -490,4 +499,9 @@ export function NewsletterPane({ document, documentId }: Props) {
       )}
     </div>
   );
+}
+
+/** "1 person", "2 people". */
+function people(n: number | null | undefined): string {
+  return n === 1 ? '1 person' : `${n ?? '?'} people`;
 }

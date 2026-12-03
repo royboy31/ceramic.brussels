@@ -247,6 +247,7 @@ export const POST: APIRoute = async ({ request }) => {
         if (!isId(body.campaignId)) return fail(400, 'Prepare the campaign first.');
         const campaign = await call('GET', `/campaigns/${body.campaignId}?fields=id,status,recipients.recipient_count`);
         if (campaign.status !== 'save') return fail(409, `This campaign is already ${campaign.status}.`);
+        if (!campaign.recipients?.recipient_count) return fail(409, 'Nobody matches this audience: there is nothing to send.');
         // The count the confirmation showed must still be the count: an
         // audience that grew or shrank in between is asked again.
         if (Number(body.expectRecipients) !== campaign.recipients?.recipient_count) {
