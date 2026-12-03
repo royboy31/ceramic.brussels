@@ -40,7 +40,8 @@ function loadFonts(): Promise<void> {
 type Ctx = CanvasRenderingContext2D & { letterSpacing?: string };
 
 function setType(ctx: Ctx, spec: TextSpec) {
-  ctx.font = `${spec.weight} ${spec.size}px "${FAMILY}"`;
+  // No italic files yet: the browser slants the upright ones, as Apple Mail does.
+  ctx.font = `${spec.italic ? 'italic ' : ''}${spec.weight} ${spec.size}px "${FAMILY}", Helvetica, Arial, sans-serif`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${spec.spacing}px`;
 }
 
@@ -67,24 +68,36 @@ function draw(spec: TextSpec): { canvas: HTMLCanvasElement; width: number; heigh
   setType(ctx, spec);
   const rows = wrap(ctx, spec.text, spec.maxWidth);
   const widths = rows.map((r) => ctx.measureText(r).width);
-  const width = Math.max(1, Math.min(spec.maxWidth, Math.ceil(Math.max(...widths)) + 2));
-  const height = rows.length * spec.lineHeight;
+  // A slanted letter leans past its measured width; a shadow spreads around the words.
+  const lean = spec.italic ? Math.ceil(spec.size * 0.18) : 0;
+  const pad = spec.shadow ? 6 : 0;
+  const width = Math.max(1, Math.min(spec.maxWidth, Math.ceil(Math.max(...widths)) + 2 + lean + pad * 2));
+  const height = rows.length * spec.lineHeight + pad * 2 + (spec.underline ? 3 : 0);
   canvas.width = width * SCALE;
   canvas.height = height * SCALE;
   // Resizing a canvas resets it: set everything again.
   ctx.scale(SCALE, SCALE);
-  ctx.fillStyle = spec.bg;
-  ctx.fillRect(0, 0, width, height);
+  if (spec.bg !== 'transparent') {
+    ctx.fillStyle = spec.bg;
+    ctx.fillRect(0, 0, width, height);
+  }
   setType(ctx, spec);
   ctx.fillStyle = spec.color;
   ctx.textBaseline = 'alphabetic';
+  if (spec.shadow) {
+    ctx.shadowColor = 'rgba(0,0,0,0.35)';
+    ctx.shadowBlur = 12 * SCALE;
+    ctx.shadowOffsetY = 1 * SCALE;
+  }
   const m = ctx.measureText('Hg');
   const ascent = m.fontBoundingBoxAscent || spec.size * 0.8;
   const descent = m.fontBoundingBoxDescent || spec.size * 0.2;
   rows.forEach((r, i) => {
-    const x = spec.align === 'center' ? (width - widths[i]) / 2 : 1;
-    const y = i * spec.lineHeight + (spec.lineHeight - (ascent + descent)) / 2 + ascent;
+    const room = width - pad * 2 - lean;
+    const x = pad + (spec.align === 'center' ? (room - widths[i]) / 2 : spec.align === 'right' ? room - widths[i] - 1 : 1);
+    const y = pad + i * spec.lineHeight + (spec.lineHeight - (ascent + descent)) / 2 + ascent;
     ctx.fillText(r, x, y);
+    if (spec.underline) ctx.fillRect(x, y + 3, widths[i], 1);
   });
   return { canvas, width, height };
 }
