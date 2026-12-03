@@ -138,6 +138,10 @@ type DayGroup = { key: string; title: string; events: any[]; venues: VenueGroup[
  * twice with a stray space is still one venue.
  */
 const venueKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+/* An event titled by its venue ("KANAL" under the "Kanal" heading) prints
+   only its time, so the name is not said twice (Félicie, 2026-12-03). */
+const titleIsVenue = (e: any) =>
+  !!String(e.place ?? '').trim() && venueKey(String(e.place)) === venueKey(lines(e.title).join(' '));
 const byVenue = (list: any[]): VenueGroup[] => {
   const groups: VenueGroup[] = [];
   for (const e of list) {
@@ -506,7 +510,7 @@ const rateLink =
                       <article class="row">
                         <div class="row-copy">
                           <h4 class="event-line" {...styleAttrs(e.titleStyle)}>
-                            {lines(e.title).join(' ')} — {whenLine(e)}
+                            {titleIsVenue(e) ? whenLine(e) : `${lines(e.title).join(' ')} — ${whenLine(e)}`}
                           </h4>
                           {e.address && (
                             <p class="event-address" {...styleAttrs(e.addressStyle)}>
