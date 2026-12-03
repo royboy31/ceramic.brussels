@@ -129,12 +129,50 @@ async function upsert(call: Call, body: Record<string, unknown>) {
     campaign = await call('GET', `/campaigns/${body.campaignId}?fields=id,web_id,status`).catch(() => null);
     if (campaign && campaign.status !== 'save') campaign = null;
   }
-  campaign = campaign
-    ? await call('PATCH', `/campaigns/${campaign.id}`, { recipients, settings })
-    : await call('POST', '/campaigns', { type: 'regular', recipients, settings });
+  if (campaign) {
+    const patched = await call('PATCH', `/campaigns/${campaign.id}`, { recipients, settings });
+    if (sameRecipients(recipients.segment_opts as any, patched.recipients?.segment_opts)) campaign = patched;
+    else {
+      /**
+       * Mailchimp keeps the campaign's previous selection, without an error,
+       * when the new one matches nobody (all of two tags no one has both
+       * of, 3 Dec) and when a selection is taken away. Its count would then
+       * be the old people's. A fresh campaign takes exactly what was asked;
+       * the old draft, never sent, goes.
+       */
+      await call('DELETE', `/campaigns/${campaign.id}`).catch(() => null);
+      campaign = null;
+    }
+  }
+  if (!campaign) {
+    campaign = await call('POST', '/campaigns', { type: 'regular', recipients, settings });
+    if (!sameRecipients(recipients.segment_opts as any, campaign.recipients?.segment_opts)) {
+      await call('DELETE', `/campaigns/${campaign.id}`).catch(() => null);
+      throw new MailchimpError('No one on this audience matches that selection (with all of those tags, nobody). Change the tags or choose "any".', 400);
+    }
+  }
   await call('PUT', `/campaigns/${campaign.id}/content`, { html });
   return campaign;
 }
+
+/** Whether Mailchimp stored the selection that was asked for. */
+function sameRecipients(want: any, got: any): boolean {
+  const ids = (o: any) => (o?.conditions ?? []).map((c: any) => Number(c.value)).sort((a: number, b: number) => a - b).join(',');
+  if (!want) return !got || (!Number(got.saved_segment_id) && !(got.conditions ?? []).length);
+  if (want.saved_segment_id) return Number(got?.saved_segment_id) === Number(want.saved_segment_id);
+  return !!got && got.match === want.match && ids(got) === ids(want);
+}
+
+/** Mailchimp's description of a selection is HTML; the pane shows text. */
+const plainSegment = (html: unknown) =>
+  String(html ?? '')
+    .replace(/<span>\s*For a total of[\s\S]*?<\/span>/i, '')
+    .replace(/<\/li>\s*<li[^>]*>/gi, '; ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .replace(/ ([:;)])/g, '$1')
+    .trim();
 
 export const POST: APIRoute = async ({ request }) => {
   const admin = await verifySanityAdmin(import.meta.env.PUBLIC_SANITY_PROJECT_ID, request.headers.get('x-sanity-token'));
@@ -199,7 +237,7 @@ export const POST: APIRoute = async ({ request }) => {
           status: full.status,
           recipients: full.recipients?.recipient_count ?? null,
           listName: full.recipients?.list_name ?? '',
-          segment: full.recipients?.segment_text ?? '',
+          segment: plainSegment(full.recipients?.segment_text),
           ready: !!checklist.is_ready,
           problems: (checklist.items ?? []).filter((i: any) => i.type !== 'success').map((i: any) => `${i.heading}: ${i.details}`),
         });
