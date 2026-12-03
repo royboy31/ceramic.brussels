@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Box, Button, Card, Dialog, Flex, Select, Spinner, Stack, Text, TextInput } from '@sanity/ui';
 import { useClient, useCurrentUser } from 'sanity';
 import { renderNewsletter } from '../../newsletter/render';
+
+/** The audience made for trying sends (scripts/mailchimp-test-audience.mjs): any list named "TEST…". */
+const isTestList = (name?: string) => /^\s*test/i.test(name ?? '');
 import { patchNode } from '../../newsletter/patchPreview';
 
 /**
@@ -231,13 +234,24 @@ export function NewsletterPane({ document, documentId }: Props) {
     run('send', async () => {
       if (!prepared) return;
       const answer = await api({ action: 'send', campaignId: prepared.campaignId, expectRecipients: prepared.recipients });
-      await record({ status: answer.status, archiveUrl: answer.archiveUrl }, 'sent', `${answer.recipients} recipients`);
+      const where = `${answer.recipients} recipients on ${prepared.listName || 'the chosen audience'}`;
+      if (isTestList(prepared.listName)) {
+        // A send to the TEST audience does not use the newsletter up: the
+        // next Prepare makes a fresh campaign (the route never reuses a sent
+        // one), so the real send stays possible.
+        await record({ status: 'tested', archiveUrl: answer.archiveUrl }, 'sent to test list', where);
+        setNotice(`Sent to the ${answer.recipients} people on ${prepared.listName}. This newsletter can still go to the real audience.`);
+      } else {
+        await record({ status: answer.status, archiveUrl: answer.archiveUrl }, 'sent', where);
+        setNotice(`Sent to ${answer.recipients} people on ${prepared.listName}. Mailchimp is delivering it now.`);
+      }
       setConfirming(false);
       setPrepared(null);
-      setNotice(`Sent to ${answer.recipients} people. Mailchimp is delivering it now.`);
     });
 
   const sent = doc.mailchimp?.status === 'sent' || doc.mailchimp?.status === 'sending';
+  const lastSend = [...(doc.mailchimp?.log ?? [])].reverse().find((l: any) => l?.action === 'sent');
+  const sentWhen = lastSend?.at ? new Date(lastSend.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
   const unpublished = !!document.draft;
   const list = audiences?.find((a) => a.id === listId);
 
@@ -293,13 +307,13 @@ export function NewsletterPane({ document, documentId }: Props) {
                 aria-expanded={controlsOpen}
                 onClick={() => setControlsOpen((open) => !open)}
               />
-              {doc.mailchimp?.status && <Badge tone={sent ? 'positive' : 'primary'}>{sent ? 'sent' : 'campaign ready in Mailchimp'}</Badge>}
+              {doc.mailchimp?.status && <Badge tone={sent ? 'positive' : 'primary'}>{sent ? 'sent' : doc.mailchimp?.status === 'tested' ? 'sent to the test list' : 'campaign ready in Mailchimp'}</Badge>}
             </Flex>
 
             {controlsOpen && (<>
             {sent ? (
               <Text size={1}>
-                This newsletter has gone out{doc.mailchimp?.archiveUrl ? <> - <a href={doc.mailchimp.archiveUrl} target="_blank" rel="noreferrer">web version</a></> : ''}. To send it again, duplicate it.
+                This newsletter has gone out{lastSend ? ` to ${lastSend.detail}${sentWhen ? `, ${sentWhen}` : ''}${lastSend.by ? `, by ${lastSend.by}` : ''}` : ''}{doc.mailchimp?.archiveUrl ? <> - <a href={doc.mailchimp.archiveUrl} target="_blank" rel="noreferrer">web version</a></> : ''}. To send it again, duplicate it.
               </Text>
             ) : !audiences ? (
               <Button text="Connect to Mailchimp" tone="primary" onClick={loadAudiences} disabled={!!busy} icon={busy === 'audiences' ? Spinner : undefined} />
