@@ -156,6 +156,22 @@ export const POST: APIRoute = async ({ request }) => {
       case 'audiences':
         return json(200, { ok: true, audiences: await audiences(call) });
 
+      // TEMPORARY (3 Dec): tags on the TEST list only, copied from the real list's names, to try the tag picker. Removed after use.
+      case 'seedTestTags': {
+        const TEST_LIST = '8b3b0df0c0';
+        const { members = [] } = await call('GET', `/lists/${TEST_LIST}/members?count=10&fields=members.id,members.email_address`);
+        const plan = [
+          ['VIP', 'VIP FR', 'ART PRIZE', 'TEST'],
+          ['VIP', 'VIP EN', 'GALLERIES', 'TEST'],
+        ];
+        const done: string[] = [];
+        for (const [i, m] of (members as any[]).slice(0, 2).entries()) {
+          await call('POST', `/lists/${TEST_LIST}/members/${m.id}/tags`, { tags: plan[i].map((name) => ({ name, status: 'active' })) });
+          done.push(`contact ${i + 1}: ${plan[i].join(', ')}`);
+        }
+        return json(200, { ok: true, done });
+      }
+
       case 'test': {
         const emails = (Array.isArray(body.emails) ? body.emails : [])
           .map((e) => clean(e, 200).toLowerCase())
