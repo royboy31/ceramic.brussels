@@ -100,7 +100,8 @@ function layout(ctx: Ctx, spec: TextSpec, room: number) {
       continue;
     }
     if (p.kind === 'space' && !line.pieces.length) continue;
-    if (p.kind === 'word' && line.pieces.length && line.indent + line.width + p.w > room) close();
+    // Live text breaks a hair later than words measured one by one add up to.
+    if (p.kind === 'word' && line.pieces.length && line.indent + line.width + p.w > room + 1) close();
     line.pieces.push(p);
     line.width += p.w;
     if (p.run.size) {
@@ -118,7 +119,8 @@ function draw(spec: TextSpec): { canvas: HTMLCanvasElement; width: number; heigh
   // A slanted letter leans past its measured width; a shadow spreads around the words.
   const lean = spec.italic || spec.runs?.some((r) => r.italic) ? Math.ceil(spec.size * 0.18) : 0;
   const pad = spec.shadow ? 6 : 0;
-  const room = spec.maxWidth - lean - pad * 2;
+  // A paragraph keeps its whole width, as live text does; the slant of its last letter has room to the right.
+  const room = spec.maxWidth - (spec.runs ? 0 : lean) - pad * 2;
   const { lines, cap } = layout(ctx, spec, room);
   // Paragraphs keep the column's width, so lines wrap where live text would; a heading is as wide as its words.
   const widest = Math.max(...lines.map((l) => l.indent + l.width));
@@ -139,7 +141,7 @@ function draw(spec: TextSpec): { canvas: HTMLCanvasElement; width: number; heigh
     ctx.shadowBlur = 12 * SCALE;
     ctx.shadowOffsetY = 1 * SCALE;
   }
-  const inner = width - pad * 2 - lean;
+  const inner = width - pad * 2 - (spec.runs ? 0 : lean);
   let top = pad;
   lines.forEach((l, i) => {
     const { ascent, descent } = metrics(ctx, spec, { text: '' }, l.size);
