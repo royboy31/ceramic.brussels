@@ -16,7 +16,7 @@ import { verifySanityAdmin } from '../sanityIdentity';
  * centre. Without it every action answers 503 and the pane says so.
  *
  * Actions, one per call (`action` in the JSON body):
- *   audiences  the lists and their saved segments, with member counts
+ *   audiences  the lists and their saved segments and tags, with member counts
  *   test       create or update the campaign, put the HTML in, send a test
  *   prepare    the same, then report how many people it would go to
  *   send       send a prepared campaign - the pane only offers it after
@@ -93,6 +93,10 @@ async function audiences(call: Call) {
  * still a draft in Mailchimp, else a new one. From name and reply-to come
  * from the list's own defaults, which Félicie already keeps in Mailchimp.
  */
+/** The tags chosen (Mailchimp's static segments), as ids; at most 20. */
+const tagIds = (body: Record<string, unknown>): number[] =>
+  [...new Set((Array.isArray(body.tagIds) ? body.tagIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 20);
+
 async function upsert(call: Call, body: Record<string, unknown>) {
   const listId = clean(body.listId, 40);
   if (!isId(listId)) throw new MailchimpError('Choose an audience first.', 400);
@@ -104,7 +108,14 @@ async function upsert(call: Call, body: Record<string, unknown>) {
 
   const list = await call('GET', `/lists/${listId}?fields=campaign_defaults`);
   const recipients: Record<string, unknown> = { list_id: listId };
-  if (Number.isInteger(segment) && segment > 0) recipients.segment_opts = { saved_segment_id: segment };
+  const tags = tagIds(body);
+  if (tags.length) {
+    // Several tags (Roy, 3 Dec): people with any of them, or with all of them.
+    recipients.segment_opts = {
+      match: body.tagMatch === 'all' ? 'all' : 'any',
+      conditions: tags.map((id) => ({ condition_type: 'StaticSegment', field: 'static_segment', op: 'static_is', value: id })),
+    };
+  } else if (Number.isInteger(segment) && segment > 0) recipients.segment_opts = { saved_segment_id: segment };
   const settings = {
     subject_line: subject,
     preview_text: clean(body.previewText, 150),
@@ -172,7 +183,7 @@ export const POST: APIRoute = async ({ request }) => {
          * segment chosen: the same people, not a different selection.
          */
         const emptySegment = (checklist.items ?? []).some((i: any) => i.type === 'error' && i.id === 501);
-        if (emptySegment && !(Number(body.segmentId) > 0)) {
+        if (emptySegment && !(Number(body.segmentId) > 0) && !tagIds(body).length) {
           await call('PATCH', `/campaigns/${campaign.id}`, {
             recipients: {
               list_id: clean(body.listId, 40),

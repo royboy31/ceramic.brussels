@@ -127,7 +127,11 @@ place (`src/newsletter/patchPreview.ts`), so it does not flash or lose its
 scroll. Below 1100 px of window the preview stays a tab. Under it, in the
 **Test & send with Mailchimp** bar:
 
-1. **Connect to Mailchimp** lists the audiences and their saved segments.
+1. **Connect to Mailchimp** lists the audiences, their saved segments and
+   their tags. Either one saved segment, or several tags (2026-12-03, Roy):
+   people with **any** of the ticked tags, or with **all** of them - a
+   Mailchimp condition on the list's static segments, so Prepare's count
+   is Mailchimp's own. Saved segments cannot be combined this way.
 2. **Send a test** to up to five addresses (creates or updates the
    campaign; a newsletter keeps one campaign until it is sent).
 3. **Prepare** needs the changes published; it builds the campaign and

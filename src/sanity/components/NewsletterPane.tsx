@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Box, Button, Card, Dialog, Flex, Select, Spinner, Stack, Text, TextInput } from '@sanity/ui';
+import { Badge, Box, Button, Card, Checkbox, Dialog, Flex, Radio, Select, Spinner, Stack, Text, TextInput } from '@sanity/ui';
 import { useClient, useCurrentUser } from 'sanity';
 import { renderNewsletter, type TextSpec } from '../../newsletter/render';
 import { knownPreviews, previewPictures, uploadPictures } from './newsletterPictures';
@@ -36,7 +36,8 @@ interface Audience {
   id: string;
   name: string;
   members: number | null;
-  segments: { id: number; name: string; members: number }[];
+  /** type: 'static' is a tag, 'saved' or 'fuzzy' a saved segment. */
+  segments: { id: number; name: string; members: number; type?: string }[];
 }
 interface Prepared {
   campaignId: string;
@@ -153,6 +154,9 @@ export function NewsletterPane({ document, documentId }: Props) {
   const [audiences, setAudiences] = useState<Audience[] | null>(null);
   const [listId, setListId] = useState('');
   const [segmentId, setSegmentId] = useState('');
+  // Several tags at once (Roy, 3 Dec): either a saved segment or tags, never both.
+  const [tagIds, setTagIds] = useState<number[]>([]);
+  const [tagMatch, setTagMatch] = useState<'any' | 'all'>('any');
   const [testTo, setTestTo] = useState(user?.email ?? '');
   const [preparedRaw, setPrepared] = useState<Prepared | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -161,7 +165,7 @@ export function NewsletterPane({ document, documentId }: Props) {
   // With the form beside this pane, the text can change after Prepare: an
   // edit, even a published one, means preparing again, or the campaign that
   // goes out is not the one on screen.
-  const builtFrom = JSON.stringify([documentId, html, doc.subject, doc.previewText, doc.title, listId, segmentId]);
+  const builtFrom = JSON.stringify([documentId, html, doc.subject, doc.previewText, doc.title, listId, segmentId, tagIds, tagMatch]);
   const prepared = preparedRaw?.builtFrom === builtFrom ? preparedRaw : null;
 
   const api = useCallback(
@@ -243,7 +247,9 @@ export function NewsletterPane({ document, documentId }: Props) {
     title: doc.title,
     campaignId: doc.mailchimp?.campaignId,
     listId,
-    segmentId: segmentId ? Number(segmentId) : undefined,
+    segmentId: segmentId && !tagIds.length ? Number(segmentId) : undefined,
+    tagIds: tagIds.length ? tagIds : undefined,
+    tagMatch,
   });
 
   const sendTest = () =>
@@ -287,6 +293,8 @@ export function NewsletterPane({ document, documentId }: Props) {
   const sentWhen = lastSend?.at ? new Date(lastSend.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
   const unpublished = !!document.draft;
   const list = audiences?.find((a) => a.id === listId);
+  const tags = (list?.segments ?? []).filter((x) => x.type === 'static');
+  const saved = (list?.segments ?? []).filter((x) => x.type !== 'static');
 
   return (
     <div ref={root} style={{ height: paneHeight, display: 'flex', flexDirection: 'column' }}>
@@ -354,7 +362,7 @@ export function NewsletterPane({ document, documentId }: Props) {
               <Stack gap={3}>
                 <Stack gap={2}>
                   <Text size={1} weight="semibold">Audience</Text>
-                  <Select value={listId} onChange={(e) => { setListId(e.currentTarget.value); setSegmentId(''); setPrepared(null); }}>
+                  <Select value={listId} onChange={(e) => { setListId(e.currentTarget.value); setSegmentId(''); setTagIds([]); setPrepared(null); }}>
                     <option value="">Choose…</option>
                     {audiences.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -362,15 +370,53 @@ export function NewsletterPane({ document, documentId }: Props) {
                       </option>
                     ))}
                   </Select>
-                  {list && list.segments.length > 0 && (
-                    <Select value={segmentId} onChange={(e) => { setSegmentId(e.currentTarget.value); setPrepared(null); }}>
-                      <option value="">Everyone in {list.name}</option>
-                      {list.segments.map((s) => (
+                  {list && saved.length > 0 && (
+                    <Select value={tagIds.length ? '' : segmentId} onChange={(e) => { setSegmentId(e.currentTarget.value); setTagIds([]); setPrepared(null); }}>
+                      <option value="">{tagIds.length ? 'Tagged people, below' : `Everyone in ${list.name}`}</option>
+                      {saved.map((s) => (
                         <option key={s.id} value={s.id}>
                           Only: {s.name} ({s.members})
                         </option>
                       ))}
                     </Select>
+                  )}
+                  {list && tags.length > 0 && (
+                    <Card border radius={2} padding={3}>
+                      <Stack gap={3}>
+                        <Text size={1} muted>
+                          Or only people with these tags{tagIds.length ? '' : ' (none ticked: no tag filter)'}:
+                        </Text>
+                        {tags.map((tag) => (
+                          <Flex key={tag.id} gap={2} align="center" as="label">
+                            <Checkbox
+                              checked={tagIds.includes(tag.id)}
+                              onChange={(e) => {
+                                const on = e.currentTarget.checked;
+                                setTagIds((ids) => (on ? [...ids, tag.id] : ids.filter((id) => id !== tag.id)));
+                                setSegmentId('');
+                                setPrepared(null);
+                              }}
+                            />
+                            <Text size={1}>
+                              {tag.name} ({tag.members})
+                            </Text>
+                          </Flex>
+                        ))}
+                        {tagIds.length > 1 && (
+                          <Flex gap={4}>
+                            <Flex gap={2} align="center" as="label">
+                              <Radio checked={tagMatch === 'any'} onChange={() => { setTagMatch('any'); setPrepared(null); }} />
+                              <Text size={1}>any of these tags</Text>
+                            </Flex>
+                            <Flex gap={2} align="center" as="label">
+                              <Radio checked={tagMatch === 'all'} onChange={() => { setTagMatch('all'); setPrepared(null); }} />
+                              <Text size={1}>all of these tags</Text>
+                            </Flex>
+                          </Flex>
+                        )}
+                        {tagIds.length > 0 && <Text size={1} muted>Prepare shows how many people that is before anything is sent.</Text>}
+                      </Stack>
+                    </Card>
                   )}
                 </Stack>
 
