@@ -209,13 +209,45 @@ export const knownPreviews = (): Record<string, TextPicture> => Object.fromEntri
 export async function uploadPictures(specs: TextSpec[], client: SanityClient): Promise<Record<string, TextPicture>> {
   const missing = specs.filter((s) => !uploaded.has(s.key));
   if (missing.length) await loadFonts();
+  // Drawn in any session before: Sanity already has the file under its name
+  // (the key is the words and the look), so a fresh tab does not upload again.
+  if (missing.length) {
+    const found: { name: string; url: string }[] = await client.fetch(
+      '*[_type == "sanity.imageAsset" && originalFilename in $names]{ "name": originalFilename, url }',
+      { names: missing.map((s) => `${s.key}.png`) },
+    );
+    const byName = new Map(found.map((f) => [f.name, f.url]));
+    for (const spec of missing) {
+      const url = byName.get(`${spec.key}.png`);
+      if (url) {
+        const { width, height } = draw(spec);
+        uploaded.set(spec.key, { src: url, width, height });
+      }
+    }
+  }
+  // Four at a time: Sanity answers "Too many in-flight requests" (429) to
+  // eighty uploads at once, which is what a fresh tab's first test or
+  // prepare sent (3 Dec).
+  const queue = specs.filter((s) => !uploaded.has(s.key)).filter((s, i, all) => all.findIndex((t) => t.key === s.key) === i);
+  const one = async (spec: TextSpec) => {
+    const { canvas, width, height } = draw(spec);
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('A heading could not be drawn.'))), 'image/png'));
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const asset = await client.assets.upload('image', blob, { filename: `${spec.key}.png` });
+        if (!asset?.url) throw new Error('A heading picture did not upload.');
+        uploaded.set(spec.key, { src: asset.url, width, height });
+        return;
+      } catch (err: any) {
+        const busy = err?.statusCode === 429 || /too many/i.test(String(err?.message));
+        if (!busy || attempt >= 5) throw err;
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+      }
+    }
+  };
   await Promise.all(
-    missing.map(async (spec) => {
-      const { canvas, width, height } = draw(spec);
-      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('A heading could not be drawn.'))), 'image/png'));
-      const asset = await client.assets.upload('image', blob, { filename: `${spec.key}.png` });
-      if (!asset?.url) throw new Error('A heading picture did not upload.');
-      uploaded.set(spec.key, { src: asset.url, width, height });
+    Array.from({ length: Math.min(4, queue.length) }, async () => {
+      for (let spec = queue.shift(); spec; spec = queue.shift()) await one(spec);
     }),
   );
   const out: Record<string, TextPicture> = {};
