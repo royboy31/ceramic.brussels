@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Box, Button, Card, Dialog, Flex, Select, Spinner, Stack, Text, TextInput } from '@sanity/ui';
 import { useClient, useCurrentUser } from 'sanity';
-import { renderNewsletter } from '../../newsletter/render';
+import { renderNewsletter, type TextSpec } from '../../newsletter/render';
+import { knownPreviews, previewPictures, uploadPictures } from './newsletterPictures';
 
 /** The audience made for trying sends (scripts/mailchimp-test-audience.mjs): any list named "TEST…". */
 const isTestList = (name?: string) => /^\s*test/i.test(name ?? '');
@@ -102,10 +103,28 @@ export function NewsletterPane({ document, documentId }: Props) {
    * the email leaves out. Sending never reads the frame, it posts `html`.
    */
   const frame = useRef<HTMLIFrameElement>(null);
-  const previewHtml = useMemo(
-    () => renderNewsletter(doc, { projectId, dataset, siteUrl: SITE, placeholders: true }).replace('<head>', '<head><base target="_blank"><style>html{overflow-anchor:none}</style>'),
-    [doc, projectId, dataset],
-  );
+  // Headings sent as pictures: the preview shows them drawn (kept in the
+  // page, not uploaded), live text until they are.
+  const [drawn, setDrawn] = useState(0);
+  const wanted = useRef<TextSpec[]>([]);
+  const previewHtml = useMemo(() => {
+    const collect: TextSpec[] = [];
+    const out = renderNewsletter(doc, { projectId, dataset, siteUrl: SITE, placeholders: true, collect, pictures: knownPreviews() });
+    wanted.current = collect;
+    return out.replace('<head>', '<head><base target="_blank"><style>html{overflow-anchor:none}</style>');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, projectId, dataset, drawn]);
+  useEffect(() => {
+    const known = knownPreviews();
+    if (!wanted.current.some((s) => !known[s.key])) return;
+    const id = window.setTimeout(() => {
+      previewPictures(wanted.current).then(
+        () => setDrawn((n) => n + 1),
+        (e) => setError((e as Error).message),
+      );
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [previewHtml]);
   const [firstHtml] = useState(previewHtml);
   const latest = useRef(previewHtml);
   latest.current = previewHtml;
@@ -203,8 +222,20 @@ export function NewsletterPane({ document, documentId }: Props) {
     [client, document.draft, document.published, documentId, user],
   );
 
-  const common = () => ({
-    html,
+  /**
+   * What Mailchimp gets. As text: `html`. As pictures: every heading drawn
+   * and uploaded first, then the email rendered again with their addresses.
+   */
+  const emailHtml = async () => {
+    if (doc.headingsAs !== 'images') return html;
+    const collect: TextSpec[] = [];
+    renderNewsletter(doc, { projectId, dataset, siteUrl: SITE, collect });
+    const pictures = await uploadPictures(collect, client);
+    return renderNewsletter(doc, { projectId, dataset, siteUrl: SITE, pictures });
+  };
+
+  const common = async () => ({
+    html: await emailHtml(),
     subject: doc.subject,
     previewText: doc.previewText,
     title: doc.title,
@@ -216,7 +247,7 @@ export function NewsletterPane({ document, documentId }: Props) {
   const sendTest = () =>
     run('test', async () => {
       const emails = testTo.split(/[,;\s]+/).filter(Boolean);
-      const answer = await api({ action: 'test', emails, ...common() });
+      const answer = await api({ action: 'test', emails, ...(await common()) });
       await record({ campaignId: answer.campaignId, webId: answer.webId, status: 'save' }, 'test', `to ${answer.sentTo.join(', ')}`);
       setPrepared(null);
       setNotice(`Test sent to ${answer.sentTo.join(', ')}. It can take a minute to arrive.`);
@@ -224,7 +255,7 @@ export function NewsletterPane({ document, documentId }: Props) {
 
   const prepare = () =>
     run('prepare', async () => {
-      const answer = await api({ action: 'prepare', ...common() });
+      const answer = await api({ action: 'prepare', ...(await common()) });
       await record({ campaignId: answer.campaignId, webId: answer.webId, status: answer.status }, 'prepared', `${answer.recipients} recipients`);
       setConfirming(false);
       setPrepared({ ...answer, builtFrom });

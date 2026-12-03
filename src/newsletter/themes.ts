@@ -49,6 +49,8 @@ export interface Theme {
   footer: 'brussels' | 'basel';
   /** Set by a row whose Style tab says "Text: centred", never by a theme. */
   centre?: boolean;
+  /** Set by a row: the colour behind its items (its band, else the sheet). */
+  ground?: string;
 }
 
 const YELLOW = '#ffee00';
