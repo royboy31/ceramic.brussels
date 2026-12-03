@@ -65,9 +65,14 @@ the heading's colour. The drawing is `src/sanity/components/newsletterPictures.t
 in the Studio's browser with canvas and the site's own WOFF2 files: data
 URLs in the preview, uploaded to Sanity assets (`nlt-<hash>.png`, twice the
 size, solid background) on a test or a prepare, so the server and the send
-route are unchanged. Not yet pictures: the title band, the top photo's
-title, subtitles, the banner, card and offer titles. A merge tag in a
-heading keeps it as text.
+route are unchanged. Since 2026-12-03 that is every piece of display
+text: title band and edition, top-photo title (see-through, with its
+shadow, over the photo), banner, labels, subtitles, headlines, buttons,
+info cards, offer titles, the VIP code label, lists, key figures, the
+language buttons and the footer's Instagram. Only rich text (Text blocks,
+an offer's body) stays live, for its links and marks, and so does anything
+holding a merge tag (`*|VIPCODE|*`). Italics are the upright files slanted
+by the browser until the italic WOFF2s exist.
 
 Every section can be hidden. The text editor offers the styles as fixed
 choices: large, small, italic paragraph, drop capital; bold, italic,

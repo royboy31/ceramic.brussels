@@ -44,12 +44,16 @@ export interface TextSpec {
   size: number;
   weight: number;
   color: string;
-  /** Solid, never transparent: a dark-mode mail app may darken the cell behind it. */
+  /** Solid where the cell is one flat colour (a dark-mode mail app may darken the cell behind it); 'transparent' over a photo or a gradient. */
   bg: string;
   lineHeight: number;
   maxWidth: number;
-  align: 'left' | 'center';
+  align: 'left' | 'center' | 'right';
   spacing: number;
+  italic?: boolean;
+  underline?: boolean;
+  /** The soft shadow of a title over a photo. */
+  shadow?: boolean;
 }
 export interface TextPicture {
   src: string;
@@ -219,7 +223,8 @@ function applyMark(s: string, mark: string, defs: Any[], t: Theme): string {
 
 /** Two FNV-1a hashes of what the picture shows: same words, same look, same key. */
 function keyOf(spec: Omit<TextSpec, 'key'>): string {
-  const s = JSON.stringify(['v1', spec.text, spec.size, spec.weight, spec.color, spec.bg, spec.lineHeight, spec.maxWidth, spec.align, spec.spacing]);
+  const extra = spec.italic || spec.underline || spec.shadow ? [spec.italic ? 1 : 0, spec.underline ? 1 : 0, spec.shadow ? 1 : 0] : [];
+  const s = JSON.stringify(['v1', spec.text, spec.size, spec.weight, spec.color, spec.bg, spec.lineHeight, spec.maxWidth, spec.align, spec.spacing, ...extra]);
   let a = 0x811c9dc5;
   let b = 0x01000193;
   for (let i = 0; i < s.length; i++) {
@@ -244,9 +249,14 @@ function branded(live: string, spec: Omit<TextSpec, 'key'>, o: RenderOptions, hr
   const p = o.pictures?.[full.key];
   if (!p) return live;
   const alt = esc(spec.text).replace(/\r?\n/g, ' ');
-  let tag = `<img src="${esc(p.src)}" width="${p.width}" height="${p.height}" alt="${alt}" style="display:block;${spec.align === 'center' ? 'margin:0 auto;' : ''}width:${p.width}px;max-width:100%;height:auto;border:0;font-family:Helvetica,Arial,sans-serif;font-size:${spec.size}px;font-weight:${spec.weight >= 600 ? 'bold' : 'normal'};line-height:${spec.lineHeight}px;color:${spec.color};">`;
+  let tag = `<img src="${esc(p.src)}" width="${p.width}" height="${p.height}" alt="${alt}" style="display:block;${spec.align === 'center' ? 'margin:0 auto;' : spec.align === 'right' ? 'margin:0 0 0 auto;' : ''}width:${p.width}px;max-width:100%;height:auto;border:0;font-family:Helvetica,Arial,sans-serif;font-size:${spec.size}px;font-weight:${spec.weight >= 600 ? 'bold' : 'normal'};${spec.italic ? 'font-style:italic;' : ''}line-height:${spec.lineHeight}px;color:${spec.color};">`;
   if (href) tag = `<a href="${esc(href)}" style="text-decoration:none;color:${spec.color};">${tag}</a>`;
   return `<!--[if mso]>${live}<![endif]--><!--[if !mso]><!-->${tag}<!--<![endif]-->`;
+}
+
+/** A spec with the usual defaults: plain, left, no letter spacing. */
+function ts(text: unknown, size: number, weight: number, color: string, bg: string, lineHeight: number, maxWidth: number, extra: Partial<TextSpec> = {}): Omit<TextSpec, 'key'> {
+  return { text: String(text ?? ''), size, weight, color, bg: bg || '#ffffff', lineHeight: Math.round(lineHeight), maxWidth: Math.max(40, Math.floor(maxWidth)), align: 'left', spacing: 0, ...extra };
 }
 
 /** The colour behind an item: its row's band, else the sheet. */
@@ -290,11 +300,18 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
         `8px ${PAD}px 12px`,
       );
     }
-    case 'nlSubtitle':
+    case 'nlSubtitle': {
+      const dot = it.dot === false ? '' : ' \u25CF';
+      const words = branded(
+        `${lines(it.text)}${it.dot === false ? '' : ' &#9679;'}`,
+        ts(`${it.text ?? ''}${dot}`, t.subtitleSize, 600, t.subtitle, ground(t), t.subtitleSize * 1.2, width, { italic: !it.upright, align: t.centre ? 'center' : 'left' }),
+        o,
+      );
       return cell(
-        `<div class="subtitle" style="color:${t.subtitle};font-family:${FONT};font-size:${t.subtitleSize}px;font-weight:600;font-style:${it.upright ? 'normal' : 'italic'};line-height:120%;">${lines(it.text)}${it.dot === false ? '' : ' &#9679;'}</div>`,
+        `<div class="subtitle" style="color:${t.subtitle};font-family:${FONT};font-size:${t.subtitleSize}px;font-weight:600;font-style:${it.upright ? 'normal' : 'italic'};line-height:120%;">${words}</div>`,
         `2px ${PAD}px 10px`,
       );
+    }
     case 'nlHeadline': {
       const size = Number(it.size ?? t.headlineSize);
       const words = branded(
@@ -315,13 +332,13 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
     case 'nlButton':
       return cell(button(it, t, o, it.align), `4px ${PAD}px 20px`, ` align="${it.align === 'left' ? 'left' : 'center'}"`);
     case 'nlInfoCard':
-      return cell(infoCard(it, t), `8px ${PAD}px 20px`);
+      return cell(infoCard(it, t, o, width), `8px ${PAD}px 20px`);
     case 'nlList':
       return cell(
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${(it.items ?? [])
           .map(
             (li: string, i: number, all: string[]) =>
-              `<tr><td style="border-top:1px solid ${t.line};${i === all.length - 1 ? `border-bottom:1px solid ${t.line};` : ''}padding:7px 0;font-family:${FONT};font-size:${t.textSize}px;line-height:140%;color:${t.text};">&#8600; ${esc(li)}</td></tr>`,
+              `<tr><td style="border-top:1px solid ${t.line};${i === all.length - 1 ? `border-bottom:1px solid ${t.line};` : ''}padding:7px 0;font-family:${FONT};font-size:${t.textSize}px;line-height:140%;color:${t.text};">${branded(`&#8600; ${esc(li)}`, ts(`\u2198 ${li ?? ''}`, t.textSize, 400, t.text, ground(t), t.textSize * 1.4, width), o)}</td></tr>`,
           )
           .join('')}</table>`,
         `0 ${PAD}px 20px`,
@@ -329,7 +346,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
     case 'nlOffer':
       return cell(
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:${it.accent ? `3px dotted ${t.accent}` : `2px dotted ${t.line}`};">
-          ${it.title ? `<tr><td align="${it.accent ? 'left' : 'right'}" style="padding:${it.accent ? '6px 10px 2px' : '12px 10px 6px'};font-family:${FONT};font-size:${it.accent ? 17 : 19}px;font-weight:600;font-style:italic;color:${it.accent ? t.accent : t.subtitle};">${lines(it.title)}</td></tr>` : ''}
+          ${it.title ? `<tr><td align="${it.accent ? 'left' : 'right'}" style="padding:${it.accent ? '6px 10px 2px' : '12px 10px 6px'};font-family:${FONT};font-size:${it.accent ? 17 : 19}px;font-weight:600;font-style:italic;color:${it.accent ? t.accent : t.subtitle};">${branded(lines(it.title), ts(it.title, it.accent ? 17 : 19, 600, it.accent ? t.accent : t.subtitle, ground(t), (it.accent ? 17 : 19) * 1.2, width - 24, { italic: true, align: it.accent ? 'left' : 'right' }), o)}</td></tr>` : ''}
           <tr><td class="text" style="padding:0 10px 10px;color:${it.accent ? t.accent : t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t)}</td></tr>
           ${it.button?.label ? `<tr><td align="center" style="padding:4px 10px 18px;">${button(it.button, t, o)}</td></tr>` : ''}
         </table>`,
@@ -338,7 +355,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
     case 'nlVipCode':
       // A merge field: Mailchimp prints each guest's own code here.
       return cell(
-        `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td style="background-color:${t.labelBg};color:${t.labelText};padding:2px 4px 1px;font-family:${FONT};font-size:19px;font-weight:600;">${lines(it.label || 'Your VIP code:')}</td></tr></table>
+        `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td style="background-color:${t.labelBg};color:${t.labelText};padding:2px 4px 1px;font-family:${FONT};font-size:19px;font-weight:600;">${branded(lines(it.label || 'Your VIP code:'), ts(it.label || 'Your VIP code:', 19, 600, t.labelText, t.labelBg, 23, width - 8), o)}</td></tr></table>
          <div style="padding-top:7px;font-family:${FONT};font-size:15px;font-weight:600;letter-spacing:1px;color:${t.text};">*|VIPCODE|*</div>`,
         `20px ${PAD}px 20px`,
         ' align="center"',
@@ -348,7 +365,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${(it.items ?? [])
           .map(
             (f: Any) =>
-              `<tr><td style="padding:0 0 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${t.line};"><tr><td valign="bottom" style="padding:8px 4px 8px 10px;white-space:nowrap;font-family:${FONT};color:${t.text};font-size:40px;line-height:100%;letter-spacing:-0.5px;">${esc(f.number)}</td><td align="right" valign="bottom" style="padding:8px 10px 11px 4px;font-family:${FONT};color:${t.text};font-size:16.5px;line-height:110%;">${esc(f.text)}</td></tr></table></td></tr>`,
+              `<tr><td style="padding:0 0 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${t.line};"><tr><td valign="bottom" style="padding:8px 4px 8px 10px;white-space:nowrap;font-family:${FONT};color:${t.text};font-size:40px;line-height:100%;letter-spacing:-0.5px;">${branded(esc(f.number), ts(f.number, 40, 400, t.text, ground(t), 40, width / 2, { spacing: -0.5 }), o)}</td><td align="right" valign="bottom" style="padding:8px 10px 11px 4px;font-family:${FONT};color:${t.text};font-size:16.5px;line-height:110%;">${branded(esc(f.text), ts(f.text, 16.5, 400, t.text, ground(t), 18, width / 2 - 20, { align: 'right' }), o)}</td></tr></table></td></tr>`,
           )
           .join('')}</table>`,
         `8px ${PAD}px 12px`,
@@ -377,20 +394,22 @@ function button(b: Any, t: Theme, o: RenderOptions, align = 'center'): string {
   return `<table role="presentation"${align === 'left' ? '' : ' align="center"'} cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;"><tr><td class="${outline ? 'button-outline' : 'pill'}" align="center" style="${td}">${words}</td></tr></table>`;
 }
 
-function infoCard(c: Any, base: Theme): string {
+function infoCard(c: Any, base: Theme, o: RenderOptions, width: number): string {
   // Filled: black on the second colour, as Basel's.
   const t: Theme = c.filled ? { ...base, line: '#000000', text: '#000000' } : base;
+  const bg = c.filled ? t.accent : ground(base);
+  const inner = width - 22;
   const rows = (c.rows ?? [])
     .map(
       (r: Any) =>
-        `<tr><td style="padding:5px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="white-space:nowrap;padding-right:6px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};line-height:120%;">${esc(r.key)}</td><td width="100%" valign="bottom" style="padding-bottom:5px;"><div style="border-bottom:1px solid ${t.line};height:1px;font-size:1px;line-height:1px;">&nbsp;</div></td></tr></table></td></tr>
-         <tr><td style="padding:1px 0 6px;font-family:${FONT};font-size:13px;color:${t.text};line-height:140%;">${lines(r.value)}</td></tr>`,
+        `<tr><td style="padding:5px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="white-space:nowrap;padding-right:6px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};line-height:120%;">${branded(esc(r.key), ts(r.key, 16, 600, t.text, bg, 19, inner - 40), o)}</td><td width="100%" valign="bottom" style="padding-bottom:5px;"><div style="border-bottom:1px solid ${t.line};height:1px;font-size:1px;line-height:1px;">&nbsp;</div></td></tr></table></td></tr>
+         <tr><td style="padding:1px 0 6px;font-family:${FONT};font-size:13px;color:${t.text};line-height:140%;">${branded(lines(r.value), ts(r.value, 13, 400, t.text, bg, 18, inner), o)}</td></tr>`,
     )
     .join('');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${c.filled ? `background-color:${t.accent};` : `border:1px solid ${t.line};`}"><tr><td style="padding:12px 10px 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-    ${c.title ? `<tr><td align="right" style="padding-bottom:8px;font-family:${FONT};font-size:17px;font-weight:500;color:${t.text};text-decoration:underline;text-underline-offset:3px;text-transform:uppercase;">${esc(c.title)}</td></tr>` : ''}
+    ${c.title ? `<tr><td align="right" style="padding-bottom:8px;font-family:${FONT};font-size:17px;font-weight:500;color:${t.text};text-decoration:underline;text-underline-offset:3px;text-transform:uppercase;">${branded(esc(c.title), ts(String(c.title).toUpperCase(), 17, 500, t.text, bg, 21, inner, { underline: true, align: 'right' }), o)}</td></tr>` : ''}
     ${rows}
-    ${c.note ? `<tr><td align="center" style="padding-top:6px;"><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td style="border:2px dotted ${t.line};border-radius:40px;padding:4px 14px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};">${esc(c.note)}</td></tr></table></td></tr>` : ''}
+    ${c.note ? `<tr><td align="center" style="padding-top:6px;"><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td style="border:2px dotted ${t.line};border-radius:40px;padding:4px 14px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};">${branded(esc(c.note), ts(c.note, 16, 600, t.text, bg, 19, inner - 36), o)}</td></tr></table></td></tr>` : ''}
   </table></td></tr></table>`;
 }
 
@@ -476,7 +495,14 @@ function section(s: Any, t: Theme, o: RenderOptions, site: string): string {
         : s.style === 'inverse' ? [t.text, t.sheet, false]
         : s.style === 'outline' ? ['', t.text, false]
         : [t.highlight, t.highlightText, true];
-      const words = href ? `<a href="${esc(href)}" style="color:${ink};text-decoration:none;">${text}</a>` : text;
+      const live = href ? `<a href="${esc(href)}" style="color:${ink};text-decoration:none;">${text}</a>` : text;
+      // The glow is a gradient: the picture lets it show through.
+      const words = branded(
+        live,
+        ts(s.text, 21, 600, ink, glow || s.style === 'outline' ? 'transparent' : bg, 25, s.style === 'outline' ? SHEET - PAD * 2 - 44 : SHEET - 40, { italic: true, align: 'center' }),
+        o,
+        href,
+      );
       const type = `font-family:${FONT};font-size:21px;font-weight:600;font-style:italic;color:${ink};`;
       if (s.style === 'outline') {
         return `<tr><td style="padding:10px ${PAD}px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:2px dotted ${t.line};"><tr><td align="center" style="padding:11px 20px;${type}">${words}</td></tr></table></td></tr>`;
@@ -487,9 +513,18 @@ function section(s: Any, t: Theme, o: RenderOptions, site: string): string {
       // Style tab: the template's band, yellow, ochre, or no colour.
       const band = s.style === 'highlight' ? t.highlight : s.style === 'accent' ? t.accent : s.style === 'plain' ? '' : t.header;
       const ink = !band ? t.headline : s.style ? '#000000' : t.headerText;
+      const align = s.align === 'center' ? 'center' : 'left';
+      // The band fades into the sheet: a see-through picture keeps the fade.
+      const behind = band ? 'transparent' : t.sheet;
+      const title = branded(
+        lines(s.title),
+        ts(s.title, t.titleSize, t.titleItalic ? 600 : 900, ink, behind, t.titleSize * 1.02, SHEET - PAD * 2, { italic: t.titleItalic, spacing: t.titleItalic ? -1.5 : -0.6, align }),
+        o,
+      );
+      const edition = s.edition ? branded(lines(s.edition), ts(String(s.edition).toUpperCase(), 31, 400, ink, behind, 34, SHEET - PAD * 2, { align }), o) : '';
       return `<tr><td${s.align === 'center' ? ' align="center"' : ''} style="background-color:${band || t.sheet};${band ? `background-image:linear-gradient(180deg,${band} 0%,${band} 55%,${t.sheet} 100%);` : ''}${s.align === 'center' ? 'text-align:center;' : ''}padding:22px ${PAD}px 28px;font-family:${FONT};color:${ink};">
-        <div class="title" style="font-size:${t.titleSize}px;font-weight:${t.titleItalic ? 600 : 900};${t.titleItalic ? 'font-style:italic;' : ''}line-height:102%;letter-spacing:${t.titleItalic ? -1.5 : -0.6}px;">${lines(s.title)}</div>
-        ${s.edition ? `<div class="edition" style="padding-top:2px;font-size:31px;font-weight:400;text-transform:uppercase;line-height:110%;">${lines(s.edition)}</div>` : ''}
+        <div class="title" style="font-size:${t.titleSize}px;font-weight:${t.titleItalic ? 600 : 900};${t.titleItalic ? 'font-style:italic;' : ''}line-height:102%;letter-spacing:${t.titleItalic ? -1.5 : -0.6}px;">${title}</div>
+        ${s.edition ? `<div class="edition" style="padding-top:2px;font-size:31px;font-weight:400;text-transform:uppercase;line-height:110%;">${edition}</div>` : ''}
       </td></tr>`;
     }
     case 'nlHero':
@@ -519,15 +554,17 @@ function section(s: Any, t: Theme, o: RenderOptions, site: string): string {
 function hero(s: Any, t: Theme, o: RenderOptions, site: string): string {
   const src = imageUrl(s.image, SHEET, o, SHEET / 283);
   const logo = `<a href="${esc(site)}/"><img src="${esc(site)}/assets/newsletter/wordmark-white.png" width="78" alt="ceramic brussels" style="width:78px;font-family:Helvetica,Arial,sans-serif;font-size:16px;color:#ffffff;"></a>`;
-  const title = lines(s.title);
   const size = s.titleSize === 'small' ? 30 : s.titleSize === 'large' ? 52 : 40;
   if (s.layout === 'under' || s.layout === 'band' || !src) {
     const band = s.layout === 'band';
+    const title = branded(lines(s.title), ts(s.title, size, 900, band ? t.highlightText : t.headline, band ? t.highlight : t.sheet, size * 1.1, SHEET - PAD * 2), o);
     return `<tr><td style="padding:0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       ${src || o.placeholders ? `<tr><td>${img(s.image, SHEET, t, o, s.url, SHEET / 283)}</td></tr>` : ''}
       ${title ? `<tr><td class="col-pad hero-title" style="padding:${band ? `14px ${PAD}px 14px` : `18px ${PAD}px 6px`};${band ? `background-color:${t.highlight};` : ''}color:${band ? t.highlightText : t.headline};font-family:${FONT};font-size:${size}px;font-weight:900;line-height:110%;">${title}</td></tr>` : ''}
     </table></td></tr>`;
   }
+  // Over the photo: see-through, with the title's shadow drawn in.
+  const title = branded(lines(s.title), ts(s.title, size, 900, '#ffffff', 'transparent', size * 1.1, SHEET - 28, { shadow: true }), o);
   return `<tr><td class="hero" valign="top" bgcolor="${t.sheet}" background="${esc(src)}" style="background-image:url('${esc(src)}');background-position:center top;background-size:cover;background-repeat:no-repeat;">
 <!--[if gte mso 9]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:495pt;height:209pt;"><v:fill type="frame" src="${esc(src)}" color="${t.sheet}" /><v:textbox inset="0,0,0,0"><![endif]-->
 <div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -542,14 +579,14 @@ function hero(s: Any, t: Theme, o: RenderOptions, site: string): string {
 
 const LANG_LABEL: Record<string, string> = { en: 'Read in English', fr: 'Lire en français', nl: 'In het Nederlands lezen' };
 
-function languages(doc: Any, t: Theme): string {
+function languages(doc: Any, t: Theme, o: RenderOptions): string {
   const links = (['en', 'fr', 'nl'] as const)
     .filter((l) => l !== (doc.language ?? 'en'))
     .map((l) => [l, safeUrl(doc.translations?.[l])] as const)
     .filter(([, href]) => href);
   if (!links.length) return '';
   const pill = ([l, href]: readonly [string, string | null]) =>
-    `<div class="col" style="display:inline-block;width:100%;max-width:318px;vertical-align:top;"><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:4px auto;border-collapse:separate;"><tr><td style="border:1px solid ${t.line};border-radius:7px;padding:5px 14px;"><a href="${esc(href!)}" style="font-family:${FONT};font-size:12px;color:${t.text};text-decoration:none;">${LANG_LABEL[l]}</a></td></tr></table></div>`;
+    `<div class="col" style="display:inline-block;width:100%;max-width:318px;vertical-align:top;"><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:4px auto;border-collapse:separate;"><tr><td style="border:1px solid ${t.line};border-radius:7px;padding:5px 14px;">${branded(`<a href="${esc(href!)}" style="font-family:${FONT};font-size:12px;color:${t.text};text-decoration:none;">${LANG_LABEL[l]}</a>`, ts(LANG_LABEL[l], 12, 400, t.text, t.sheet, 15, 280, { align: 'center' }), o, href)}</td></tr></table></div>`;
   return `<tr><td style="padding:14px 12px 12px;font-size:0;" align="center">${links.map(pill).join('\n')}</td></tr>`;
 }
 
@@ -580,7 +617,7 @@ const FOOTERS = {
   },
 } as const;
 
-function footer(doc: Any, t: Theme, site: string): string {
+function footer(doc: Any, t: Theme, site: string, o: RenderOptions): string {
   const f = FOOTERS[(doc.footer as 'brussels' | 'basel') ?? t.footer] ?? FOOTERS.brussels;
   const home = f.url.startsWith('/') ? `${site}${f.url}` : f.url;
   const light = t.sheet === '#ffffff';
@@ -591,7 +628,7 @@ function footer(doc: Any, t: Theme, site: string): string {
   <tr><td style="padding:14px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
     <td class="footer-cell" width="33%" valign="middle" style="width:33%;">${logo}</td>
     <td class="footer-cell" width="34%" align="center" valign="middle" style="width:34%;">${dates}</td>
-    <td class="footer-cell" width="33%" align="right" valign="middle" style="width:33%;font-family:${FONT};font-size:16px;"><a href="https://www.instagram.com/${f.instagram}/" style="color:${t.text};text-decoration:none;">@${f.instagram}</a></td>
+    <td class="footer-cell" width="33%" align="right" valign="middle" style="width:33%;font-family:${FONT};font-size:16px;">${branded(`<a href="https://www.instagram.com/${f.instagram}/" style="color:${t.text};text-decoration:none;">@${f.instagram}</a>`, ts(`@${f.instagram}`, 16, 400, t.text, t.sheet, 19, 200, { align: 'right' }), o, `https://www.instagram.com/${f.instagram}/`)}</td>
   </tr></table></td></tr>
 </table></td></tr>`;
 }
@@ -661,9 +698,9 @@ export function renderNewsletter(doc: Any, o: RenderOptions): string {
 <tr><td align="center" style="padding:0;">
 <!--[if mso]><table role="presentation" width="${SHEET}" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" class="sheet" width="${SHEET}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${SHEET}px;background-color:${t.sheet};">
-${languages(doc, t)}
+${languages(doc, t, o)}
 ${body}
-${footer(doc, t, site)}
+${footer(doc, t, site, o)}
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:${SHEET}px;">
