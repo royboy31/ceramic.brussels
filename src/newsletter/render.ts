@@ -27,6 +27,11 @@ export interface RenderOptions {
   /** Studio preview only: a grey box where a picture is still to be chosen. */
   placeholders?: boolean;
   /**
+   * Internal: how much wider (or narrower) the text is on a phone than on
+   * the desktop sheet where the words are being set; each section sets it.
+   */
+  phoneDelta?: number;
+  /**
    * Settings -> "Headings sent as: Pictures". The text each heading is drawn
    * from goes into `collect`; the drawn pictures come back in `pictures`, by
    * key. A heading with no picture yet stays live text. Set from the document
@@ -328,16 +333,29 @@ function keyOf(spec: Omit<TextSpec, 'key'>): string {
  * heading. Elsewhere, pictures blocked, the alt text is the words in the
  * heading's colour and size. A merge tag (*|FNAME|*) must stay text.
  */
-function branded(live: string, spec: Omit<TextSpec, 'key'>, o: RenderOptions, href?: string | null): string {
+function branded(live: string, spec: Omit<TextSpec, 'key'>, o: RenderOptions, href?: string | null, fixed = false, onPhone?: Partial<TextSpec>): string {
   if (!o.asPictures || !spec.text.trim() || spec.text.includes('*|')) return live;
-  // Small words across the whole sheet would shrink past reading on a
-  // phone: a second picture, set at the phone's width, takes over there.
-  const phone = spec.maxWidth > PHONE + 20 && spec.size < 24 ? { ...spec, maxWidth: PHONE } : null;
-  const desk = picture(spec, o, href);
-  const small = phone && picture(phone, o, href);
+  // A phone stacks the columns and changes the margins, so the text has
+  // another width there. A paragraph is redrawn at it, so its lines break
+  // as live text's would and it fills the column; small words across the
+  // whole sheet too, which would otherwise shrink past reading.
+  const phoneWidth = Math.max(40, Math.round(spec.maxWidth + (o.phoneDelta ?? PHONE - SHEET + 2 * PAD)));
+  // A title the stylesheet resizes on a phone (onPhone) is drawn again at that size.
+  const phone = onPhone
+    ? { ...spec, ...onPhone, maxWidth: phoneWidth }
+    : (spec.runs && Math.abs(phoneWidth - spec.maxWidth) > 8) ||
+        // A heading with more room on a phone (a column gone full width) may unwrap; small words squeezed would shrink.
+        (!spec.runs && (phoneWidth > spec.maxWidth + 8 || (spec.size < 24 && spec.maxWidth > phoneWidth + 20)))
+      ? { ...spec, maxWidth: phoneWidth }
+      : null;
+  // A phone copy narrower than this would be a mistake in the widths above, not a layout.
+  if (phone && phone.maxWidth < 200) return branded(live, spec, { ...o, phoneDelta: 0 }, href, fixed);
+  const desk = picture(spec, o, href, fixed);
+  const small = phone && picture(phone, o, href, fixed);
   if (!desk || (phone && !small)) return live;
   const shown = small
-    ? `<div class="pic-desk">${desk}</div><div class="pic-phone" style="display:none;max-height:0;overflow:hidden;">${small}</div>`
+    ? // Spans, not divs: the pair often sits in a <p>, which a div would end.
+      `<span class="pic-desk" style="display:block;">${desk}</span><span class="pic-phone" style="display:none;max-height:0;overflow:hidden;">${small}</span>`
     : desk;
   return `<!--[if mso]>${live}<![endif]--><!--[if !mso]><!-->${shown}<!--<![endif]-->`;
 }
@@ -349,14 +367,15 @@ const PHONE_PICTURES = `    .pic-desk { display: none !important; }
 
 /** Text width on a phone: 375 less the 20 px a side of .col-pad. */
 const PHONE = 335;
+const PHONE_SHEET = 375;
 
-function picture(spec: Omit<TextSpec, 'key'>, o: RenderOptions, href?: string | null): string | null {
+function picture(spec: Omit<TextSpec, 'key'>, o: RenderOptions, href?: string | null, fixed = false): string | null {
   const full: TextSpec = { ...spec, key: keyOf(spec) };
   if (o.collect && !o.collect.some((s) => s.key === full.key)) o.collect.push(full);
   const p = o.pictures?.[full.key];
   if (!p) return null;
   const alt = esc(spec.text).replace(/\r?\n/g, ' ');
-  let tag = `<img src="${esc(p.src)}" width="${p.width}" height="${p.height}" alt="${alt}" style="display:block;${spec.align === 'center' ? 'margin:0 auto;' : spec.align === 'right' ? 'margin:0 0 0 auto;' : ''}width:${p.width}px;max-width:100%;height:auto;border:0;font-family:Helvetica,Arial,sans-serif;font-size:${spec.size}px;font-weight:${spec.weight >= 600 ? 'bold' : 'normal'};${spec.italic ? 'font-style:italic;' : ''}line-height:${spec.lineHeight}px;color:${spec.color};">`;
+  let tag = `<img src="${esc(p.src)}" width="${p.width}" height="${p.height}" alt="${alt}" style="display:block;${spec.align === 'center' ? 'margin:0 auto;' : spec.align === 'right' ? 'margin:0 0 0 auto;' : ''}width:${p.width}px;max-width:${fixed ? 'none' : '100%'};height:auto;border:0;font-family:Helvetica,Arial,sans-serif;font-size:${spec.size}px;font-weight:${spec.weight >= 600 ? 'bold' : 'normal'};${spec.italic ? 'font-style:italic;' : ''}line-height:${spec.lineHeight}px;color:${spec.color};">`;
   if (href) tag = `<a href="${esc(href)}" style="text-decoration:none;color:${spec.color};">${tag}</a>`;
   return tag;
 }
@@ -425,6 +444,9 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
         lines(it.text),
         { text: String(it.text ?? ''), size, weight: 900, color: t.headline, bg: ground(t), lineHeight: Math.round(size * 1.18), maxWidth: width, align: t.centre ? 'center' : 'left', spacing: 0 },
         o,
+        null,
+        false,
+        { size: 22, lineHeight: 26 }, // .headline on a phone
       );
       return cell(`<div class="headline" style="color:${t.headline};font-family:${FONT};font-size:${size}px;font-weight:900;line-height:118%;">${words}</div>`, `20px ${PAD}px 16px`);
     }
@@ -472,7 +494,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${(it.items ?? [])
           .map(
             (f: Any) =>
-              `<tr><td style="padding:0 0 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${t.line};"><tr><td valign="bottom" style="padding:8px 4px 8px 10px;white-space:nowrap;font-family:${FONT};color:${t.text};font-size:40px;line-height:100%;letter-spacing:-0.5px;">${branded(esc(f.number), ts(f.number, 40, 400, t.text, ground(t), 40, width / 2, { spacing: -0.5 }), o)}</td><td align="right" valign="bottom" style="padding:8px 10px 11px 4px;font-family:${FONT};color:${t.text};font-size:16.5px;line-height:110%;">${branded(esc(f.text), ts(f.text, 16.5, 400, t.text, ground(t), 18, width / 2 - 20, { align: 'right' }), o)}</td></tr></table></td></tr>`,
+              `<tr><td style="padding:0 0 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${t.line};"><tr><td valign="bottom" style="padding:8px 4px 8px 10px;white-space:nowrap;font-family:${FONT};color:${t.text};font-size:40px;line-height:100%;letter-spacing:-0.5px;">${branded(esc(f.number), ts(f.number, 40, 400, t.text, ground(t), 40, width / 2, { spacing: -0.5 }), o, null, true)}</td><td align="right" valign="bottom" style="padding:8px 10px 11px 4px;font-family:${FONT};color:${t.text};font-size:16.5px;line-height:110%;">${branded(esc(f.text), ts(f.text, 16.5, 400, t.text, ground(t), 18, width / 2 - 20, { align: 'right' }), o)}</td></tr></table></td></tr>`,
           )
           .join('')}</table>`,
         `8px ${PAD}px 12px`,
@@ -509,7 +531,7 @@ function infoCard(c: Any, base: Theme, o: RenderOptions, width: number): string 
   const rows = (c.rows ?? [])
     .map(
       (r: Any) =>
-        `<tr><td style="padding:5px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="white-space:nowrap;padding-right:6px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};line-height:120%;">${branded(esc(r.key), ts(r.key, 16, 600, t.text, bg, 19, inner - 40), o)}</td><td width="100%" valign="bottom" style="padding-bottom:5px;"><div style="border-bottom:1px solid ${t.line};height:1px;font-size:1px;line-height:1px;">&nbsp;</div></td></tr></table></td></tr>
+        `<tr><td style="padding:5px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="white-space:nowrap;padding-right:6px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};line-height:120%;">${branded(esc(r.key), ts(r.key, 16, 600, t.text, bg, 19, inner - 40), o, null, true)}</td><td width="100%" valign="bottom" style="padding-bottom:5px;"><div style="border-bottom:1px solid ${t.line};height:1px;font-size:1px;line-height:1px;">&nbsp;</div></td></tr></table></td></tr>
          <tr><td style="padding:1px 0 6px;font-family:${FONT};font-size:13px;color:${t.text};line-height:140%;">${branded(lines(r.value), ts(r.value, 13, 400, t.text, bg, 18, inner), o)}</td></tr>`,
     )
     .join('');
@@ -553,6 +575,10 @@ function row(s: Any, base: Theme, o: RenderOptions): string {
   const border = s.frame === 'line' ? 1 : s.frame === 'dotted' ? 2 : 0;
   const inset = border ? PAD : 0;
   const width = SHEET - 2 * inset - 2 * border;
+  // On a phone the frame keeps its 12 px, .col-pad becomes 20 px, columns stack.
+  const phoneText = (border ? PHONE_SHEET - 2 * inset - 2 * border : PHONE_SHEET) - 40;
+  const deskText = (s.columns?.[1]?.items?.length ? Math.floor(width / 2) : width) - 2 * PAD;
+  o = { ...o, phoneDelta: phoneText - deskText };
   const half = Math.floor(width / 2);
   const space = s.spacing === 'airy' ? 18 : 0;
   const inner = `padding:${border ? `${space}px 0` : '0'};font-size:0;${bg ? `background-color:${bg};` : ''}`;
@@ -621,14 +647,22 @@ function section(s: Any, t: Theme, o: RenderOptions, site: string): string {
       const band = s.style === 'highlight' ? t.highlight : s.style === 'accent' ? t.accent : s.style === 'plain' ? '' : t.header;
       const ink = !band ? t.headline : s.style ? '#000000' : t.headerText;
       const align = s.align === 'center' ? 'center' : 'left';
+      // The band keeps its 12 px a side on a phone.
+      const band12 = { ...o, phoneDelta: PHONE_SHEET - SHEET };
+      const phoneTitle = t.titleItalic ? 50 : 32;
       // The band fades into the sheet: a see-through picture keeps the fade.
       const behind = band ? 'transparent' : t.sheet;
       const title = branded(
         lines(s.title),
         ts(s.title, t.titleSize, t.titleItalic ? 600 : 900, ink, behind, t.titleSize * 1.02, SHEET - PAD * 2, { italic: t.titleItalic, spacing: t.titleItalic ? -1.5 : -0.6, align }),
-        o,
+        band12,
+        null,
+        false,
+        { size: phoneTitle, lineHeight: Math.round(phoneTitle * 1.02) }, // .title on a phone
       );
-      const edition = s.edition ? branded(lines(s.edition), ts(String(s.edition).toUpperCase(), 31, 400, ink, behind, 34, SHEET - PAD * 2, { align }), o) : '';
+      const edition = s.edition
+        ? branded(lines(s.edition), ts(String(s.edition).toUpperCase(), 31, 400, ink, behind, 34, SHEET - PAD * 2, { align }), band12, null, false, { size: 22, lineHeight: 24 })
+        : '';
       return `<tr><td${s.align === 'center' ? ' align="center"' : ''} style="background-color:${band || t.sheet};${band ? `background-image:linear-gradient(180deg,${band} 0%,${band} 55%,${t.sheet} 100%);` : ''}${s.align === 'center' ? 'text-align:center;' : ''}padding:22px ${PAD}px 28px;font-family:${FONT};color:${ink};">
         <div class="title" style="font-size:${t.titleSize}px;font-weight:${t.titleItalic ? 600 : 900};${t.titleItalic ? 'font-style:italic;' : ''}line-height:102%;letter-spacing:${t.titleItalic ? -1.5 : -0.6}px;">${title}</div>
         ${s.edition ? `<div class="edition" style="padding-top:2px;font-size:31px;font-weight:400;text-transform:uppercase;line-height:110%;">${edition}</div>` : ''}
@@ -664,14 +698,14 @@ function hero(s: Any, t: Theme, o: RenderOptions, site: string): string {
   const size = s.titleSize === 'small' ? 30 : s.titleSize === 'large' ? 52 : 40;
   if (s.layout === 'under' || s.layout === 'band' || !src) {
     const band = s.layout === 'band';
-    const title = branded(lines(s.title), ts(s.title, size, 900, band ? t.highlightText : t.headline, band ? t.highlight : t.sheet, size * 1.1, SHEET - PAD * 2), o);
+    const title = branded(lines(s.title), ts(s.title, size, 900, band ? t.highlightText : t.headline, band ? t.highlight : t.sheet, size * 1.1, SHEET - PAD * 2), { ...o, phoneDelta: PHONE - (SHEET - PAD * 2) }, null, false, { size: 32, lineHeight: 35 });
     return `<tr><td style="padding:0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       ${src || o.placeholders ? `<tr><td>${img(s.image, SHEET, t, o, s.url, SHEET / 283)}</td></tr>` : ''}
       ${title ? `<tr><td class="col-pad hero-title" style="padding:${band ? `14px ${PAD}px 14px` : `18px ${PAD}px 6px`};${band ? `background-color:${t.highlight};` : ''}color:${band ? t.highlightText : t.headline};font-family:${FONT};font-size:${size}px;font-weight:900;line-height:110%;">${title}</td></tr>` : ''}
     </table></td></tr>`;
   }
   // Over the photo: see-through, with the title's shadow drawn in.
-  const title = branded(lines(s.title), ts(s.title, size, 900, '#ffffff', 'transparent', size * 1.1, SHEET - 28, { shadow: true }), o);
+  const title = branded(lines(s.title), ts(s.title, size, 900, '#ffffff', 'transparent', size * 1.1, SHEET - 28, { shadow: true }), { ...o, phoneDelta: PHONE_SHEET - SHEET }, null, false, { size: 32, lineHeight: 35 });
   return `<tr><td class="hero" valign="top" bgcolor="${t.sheet}" background="${esc(src)}" style="background-image:url('${esc(src)}');background-position:center top;background-size:cover;background-repeat:no-repeat;">
 <!--[if gte mso 9]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:495pt;height:209pt;"><v:fill type="frame" src="${esc(src)}" color="${t.sheet}" /><v:textbox inset="0,0,0,0"><![endif]-->
 <div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -693,7 +727,7 @@ function languages(doc: Any, t: Theme, o: RenderOptions): string {
     .filter(([, href]) => href);
   if (!links.length) return '';
   const pill = ([l, href]: readonly [string, string | null]) =>
-    `<div class="col" style="display:inline-block;width:100%;max-width:318px;vertical-align:top;"><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:4px auto;border-collapse:separate;"><tr><td style="border:1px solid ${t.line};border-radius:7px;padding:5px 14px;">${branded(`<a href="${esc(href!)}" style="font-family:${FONT};font-size:12px;color:${t.text};text-decoration:none;">${LANG_LABEL[l]}</a>`, ts(LANG_LABEL[l], 12, 400, t.text, t.sheet, 15, 280, { align: 'center' }), o, href)}</td></tr></table></div>`;
+    `<div class="col" style="display:inline-block;width:100%;max-width:318px;vertical-align:top;"><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:4px auto;border-collapse:separate;"><tr><td style="border:1px solid ${t.line};border-radius:7px;padding:5px 14px;">${branded(`<a href="${esc(href!)}" style="font-family:${FONT};font-size:12px;color:${t.text};text-decoration:none;">${LANG_LABEL[l]}</a>`, ts(LANG_LABEL[l], 12, 400, t.text, t.sheet, 15, 280, { align: 'center' }), { ...o, phoneDelta: 0 }, href)}</td></tr></table></div>`;
   return `<tr><td style="padding:14px 12px 12px;font-size:0;" align="center">${links.map(pill).join('\n')}</td></tr>`;
 }
 
@@ -735,7 +769,7 @@ function footer(doc: Any, t: Theme, site: string, o: RenderOptions): string {
   <tr><td style="padding:14px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
     <td class="footer-cell" width="33%" valign="middle" style="width:33%;">${logo}</td>
     <td class="footer-cell" width="34%" align="center" valign="middle" style="width:34%;">${dates}</td>
-    <td class="footer-cell" width="33%" align="right" valign="middle" style="width:33%;font-family:${FONT};font-size:16px;">${branded(`<a href="https://www.instagram.com/${f.instagram}/" style="color:${t.text};text-decoration:none;">@${f.instagram}</a>`, ts(`@${f.instagram}`, 16, 400, t.text, t.sheet, 19, 200, { align: 'right' }), o, `https://www.instagram.com/${f.instagram}/`)}</td>
+    <td class="footer-cell" width="33%" align="right" valign="middle" style="width:33%;font-family:${FONT};font-size:16px;">${branded(`<a href="https://www.instagram.com/${f.instagram}/" style="color:${t.text};text-decoration:none;">@${f.instagram}</a>`, ts(`@${f.instagram}`, 16, 400, t.text, t.sheet, 19, 200, { align: 'right' }), { ...o, phoneDelta: 0 }, `https://www.instagram.com/${f.instagram}/`)}</td>
   </tr></table></td></tr>
 </table></td></tr>`;
 }
