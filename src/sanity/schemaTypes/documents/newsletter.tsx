@@ -652,13 +652,13 @@ export const newsletter = defineType({
       options: {
         list: [
           { title: 'Text: Noi Grotesk where the mail app can show it (Apple Mail, iPhone), Helvetica or Arial elsewhere (Gmail, Outlook)', value: 'text' },
-          { title: 'Pictures: labels, headlines and button words drawn in Noi Grotesk, so they look the same in Gmail too', value: 'images' },
+          { title: 'Pictures: every word in Noi Grotesk drawn as a picture - titles, buttons and text - so it looks the same in Gmail too', value: 'images' },
         ],
         layout: 'radio',
       },
       initialValue: 'text',
       description:
-        'Pictures are drawn when you send a test or prepare. Outlook on Windows, which blocks pictures, still gets the words as text; elsewhere, with pictures blocked, the words show in the heading’s colour. Body text, the VIP code and the footer are always text.',
+        'Pictures are drawn when you send a test or prepare. Outlook on Windows, which blocks pictures, still gets the words as text; elsewhere, with pictures blocked, the words show in their colour. Always text: the VIP code, a paragraph that links to two different places, and Mailchimp’s unsubscribe lines.',
     }),
     defineField({
       name: 'sections',
