@@ -209,7 +209,7 @@ function buttonAndImage(b: Any, pic: Any, t: Theme, o: RenderOptions): string {
 /** What goes inside a column, at `width` px of content. */
 function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
   const cell = (inner: string, pad = `0 ${PAD}px 14px`, extra = '') =>
-    `<tr><td class="col-pad"${extra} style="padding:${pad};">${inner}</td></tr>`;
+    `<tr><td class="col-pad"${extra || (t.centre ? ' align="center"' : '')} style="padding:${pad};${t.centre ? 'text-align:center;' : ''}">${inner}</td></tr>`;
   switch (it?._type) {
     case 'nlLabel':
       return cell(
@@ -311,6 +311,9 @@ function infoCard(c: Any, base: Theme): string {
 
 const BG = (t: Theme, name?: string) => (name === 'highlight' ? t.highlight : name === 'accent' ? t.accent : name === 'header' ? t.header : '');
 
+/** Words on a yellow or ochre row are black, whatever the template (the VIP one is white on black). */
+const onColour = (t: Theme): Theme => ({ ...t, text: '#000000', headline: '#000000', subtitle: '#000000', line: '#000000', labelBg: '#000000', labelText: '#ffffff' });
+
 function column(col: Any | undefined, width: number, t: Theme, o: RenderOptions, besideHeadline = false): string {
   const items: Any[] = col?.items ?? [];
   const beside = (i: number) => items[i]?._type === 'nlImage' && items[i].width === 'small' && items[i - 1]?._type === 'nlButton';
@@ -329,54 +332,92 @@ const opensWithHeadline = (col: Any | undefined) => col?.items?.[0]?._type === '
  * one on a phone, the first one first. A second column with nothing in it
  * leaves the first at the whole width.
  */
-function row(s: Any, t: Theme, o: RenderOptions): string {
-  const bg = BG(t, s.background);
-  const style = `padding:0;font-size:0;${bg ? `background-color:${bg};` : ''}`;
+function row(s: Any, base: Theme, o: RenderOptions): string {
+  const bg = BG(base, s.background);
+  const coloured = bg && (s.background === 'highlight' || s.background === 'accent' || (s.background === 'header' && base.header));
+  const t: Theme = { ...(coloured ? onColour(base) : base), centre: s.textAlign === 'center' };
+  // Style tab: a frame sets the row in from the edges, the columns shrink to fit.
+  const border = s.frame === 'line' ? 1 : s.frame === 'dotted' ? 2 : 0;
+  const inset = border ? PAD : 0;
+  const width = SHEET - 2 * inset - 2 * border;
+  const half = Math.floor(width / 2);
+  const space = s.spacing === 'airy' ? 18 : 0;
+  const inner = `padding:${border ? `${space}px 0` : '0'};font-size:0;${bg ? `background-color:${bg};` : ''}`;
   const [first, second] = (s.columns ?? []) as Any[];
+  let cols: string;
+  let align = 'left';
   if (!second?.items?.length) {
-    return `<tr><td style="${style}" align="left">${column(first, SHEET, t, o)}</td></tr>`;
-  }
-  const valign = s.align === 'middle' ? 'middle' : 'top';
-  const col = (c: Any, other: Any) =>
-    `<div class="col" style="display:inline-block;width:100%;max-width:${COL}px;vertical-align:${valign};text-align:left;">${column(c, COL, t, o, opensWithHeadline(other))}</div>`;
-  return `<tr><td style="${style}" align="center">
-<!--[if mso]><table role="presentation" width="${SHEET}" cellpadding="0" cellspacing="0" border="0"><tr><td width="${COL}" valign="${valign}"><![endif]-->
+    cols = column(first, width, t, o);
+  } else {
+    align = 'center';
+    const valign = s.align === 'middle' ? 'middle' : 'top';
+    const col = (c: Any, other: Any) =>
+      `<div class="col" style="display:inline-block;width:100%;max-width:${half}px;vertical-align:${valign};text-align:left;">${column(c, half, t, o, opensWithHeadline(other))}</div>`;
+    cols = `
+<!--[if mso]><table role="presentation" width="${width}" cellpadding="0" cellspacing="0" border="0"><tr><td width="${half}" valign="${valign}"><![endif]-->
 ${col(first, second)}
-<!--[if mso]></td><td width="${COL}" valign="${valign}"><![endif]-->
+<!--[if mso]></td><td width="${half}" valign="${valign}"><![endif]-->
 ${col(second, first)}
 <!--[if mso]></td></tr></table><![endif]-->
-</td></tr>`;
+`;
+  }
+  if (!border) {
+    return `<tr><td style="padding:${space}px 0;font-size:0;${bg ? `background-color:${bg};` : ''}" align="${align}">${cols}</td></tr>`;
+  }
+  const line = `${border}px ${s.frame === 'dotted' ? 'dotted' : 'solid'} ${coloured ? '#000000' : base.line}`;
+  return `<tr><td style="padding:10px ${inset}px;font-size:0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:${line};"><tr><td style="${inner}" align="${align}">${cols}</td></tr></table></td></tr>`;
 }
 
 function section(s: Any, t: Theme, o: RenderOptions, site: string): string {
   switch (s?._type) {
     case 'nlRow':
       return row(s, t, o);
-    case 'nlRule':
-      return `<tr><td style="padding:0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid ${t.rule};font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table></td></tr>`;
+    case 'nlRule': {
+      if (s.style === 'space') return '<tr><td style="height:28px;font-size:0;line-height:28px;">&nbsp;</td></tr>';
+      const line =
+        s.style === 'thick' ? `4px solid ${t.rule}` : s.style === 'dotted' ? `3px dotted ${t.line}` : s.style === 'accent' ? `2px solid ${t.accent}` : `1px solid ${t.rule}`;
+      const pad = s.style === 'dotted' || s.style === 'accent' ? `8px ${PAD}px` : '0';
+      return `<tr><td style="padding:${pad};"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:${line};font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table></td></tr>`;
+    }
     case 'nlBanner': {
       const href = safeUrl(s.url);
       const text = lines(s.text);
-      return `<tr><td align="center" style="padding:13px 20px;background-color:${t.highlight};background-image:linear-gradient(180deg,${t.highlight} 0%,#ffffff 50%,${t.highlight} 100%);font-family:${FONT};font-size:21px;font-weight:600;font-style:italic;color:${t.highlightText};">${
-        href ? `<a href="${esc(href)}" style="color:${t.highlightText};text-decoration:none;">${text}</a>` : text
-      }</td></tr>`;
+      // Style tab: the campaigns' glowing yellow, or flat yellow, ochre, a dotted outline, reversed.
+      const [bg, ink, glow] =
+        s.style === 'flat' ? [t.highlight, t.highlightText, false]
+        : s.style === 'accent' ? [t.accent, '#000000', false]
+        : s.style === 'inverse' ? [t.text, t.sheet, false]
+        : s.style === 'outline' ? ['', t.text, false]
+        : [t.highlight, t.highlightText, true];
+      const words = href ? `<a href="${esc(href)}" style="color:${ink};text-decoration:none;">${text}</a>` : text;
+      const type = `font-family:${FONT};font-size:21px;font-weight:600;font-style:italic;color:${ink};`;
+      if (s.style === 'outline') {
+        return `<tr><td style="padding:10px ${PAD}px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:2px dotted ${t.line};"><tr><td align="center" style="padding:11px 20px;${type}">${words}</td></tr></table></td></tr>`;
+      }
+      return `<tr><td align="center" style="padding:13px 20px;background-color:${bg};${glow ? `background-image:linear-gradient(180deg,${bg} 0%,#ffffff 50%,${bg} 100%);` : ''}${type}">${words}</td></tr>`;
     }
-    case 'nlHeader':
-      return `<tr><td style="background-color:${t.header || t.sheet};${t.header ? `background-image:linear-gradient(180deg,${t.header} 0%,${t.header} 55%,${t.sheet} 100%);` : ''}padding:22px ${PAD}px 28px;font-family:${FONT};color:${t.header ? t.headerText : t.headline};">
+    case 'nlHeader': {
+      // Style tab: the template's band, yellow, ochre, or no colour.
+      const band = s.style === 'highlight' ? t.highlight : s.style === 'accent' ? t.accent : s.style === 'plain' ? '' : t.header;
+      const ink = !band ? t.headline : s.style ? '#000000' : t.headerText;
+      return `<tr><td${s.align === 'center' ? ' align="center"' : ''} style="background-color:${band || t.sheet};${band ? `background-image:linear-gradient(180deg,${band} 0%,${band} 55%,${t.sheet} 100%);` : ''}${s.align === 'center' ? 'text-align:center;' : ''}padding:22px ${PAD}px 28px;font-family:${FONT};color:${ink};">
         <div class="title" style="font-size:${t.titleSize}px;font-weight:${t.titleItalic ? 600 : 900};${t.titleItalic ? 'font-style:italic;' : ''}line-height:102%;letter-spacing:${t.titleItalic ? -1.5 : -0.6}px;">${lines(s.title)}</div>
         ${s.edition ? `<div class="edition" style="padding-top:2px;font-size:31px;font-weight:400;text-transform:uppercase;line-height:110%;">${lines(s.edition)}</div>` : ''}
       </td></tr>`;
+    }
     case 'nlHero':
       return hero(s, t, o, site);
     case 'nlPartners': {
       const logos: Any[] = (s.logos ?? []).filter((l: Any) => l?.image?.asset || o.placeholders);
       if (!logos.length) return '';
-      // One picture alone is the whole strip, as in the monthly.
-      const each = logos.length === 1 ? SHEET : COL;
+      // One picture alone is the whole strip, as in the monthly; otherwise
+      // the Style tab's logos per line (two when empty).
+      const per = [3, 4].includes(Number(s.perLine)) ? Number(s.perLine) : 2;
+      const each = logos.length === 1 ? SHEET : Math.floor(SHEET / per);
       const cells = logos.map(
         (l) => `<div class="col" style="display:inline-block;width:100%;max-width:${each}px;vertical-align:top;">${img(l.image, each, t, o, l.url)}</div>`,
       );
-      return `<tr><td style="padding:6px 0 10px;font-size:0;" align="center">${cells.join('\n')}</td></tr>`;
+      return `<tr><td style="padding:6px 0 10px;font-size:0;${s.background === 'white' ? 'background-color:#ffffff;' : ''}" align="center">${cells.join('\n')}</td></tr>`;
     }
     default:
       return '';
@@ -392,17 +433,19 @@ function hero(s: Any, t: Theme, o: RenderOptions, site: string): string {
   const src = imageUrl(s.image, SHEET, o, SHEET / 283);
   const logo = `<a href="${esc(site)}/"><img src="${esc(site)}/assets/newsletter/wordmark-white.png" width="78" alt="ceramic brussels" style="width:78px;font-family:Helvetica,Arial,sans-serif;font-size:16px;color:#ffffff;"></a>`;
   const title = lines(s.title);
-  if (s.layout === 'under' || !src) {
+  const size = s.titleSize === 'small' ? 30 : s.titleSize === 'large' ? 52 : 40;
+  if (s.layout === 'under' || s.layout === 'band' || !src) {
+    const band = s.layout === 'band';
     return `<tr><td style="padding:0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       ${src || o.placeholders ? `<tr><td>${img(s.image, SHEET, t, o, s.url, SHEET / 283)}</td></tr>` : ''}
-      ${title ? `<tr><td class="col-pad hero-title" style="padding:18px ${PAD}px 6px;color:${t.headline};font-family:${FONT};font-size:40px;font-weight:900;line-height:110%;">${title}</td></tr>` : ''}
+      ${title ? `<tr><td class="col-pad hero-title" style="padding:${band ? `14px ${PAD}px 14px` : `18px ${PAD}px 6px`};${band ? `background-color:${t.highlight};` : ''}color:${band ? t.highlightText : t.headline};font-family:${FONT};font-size:${size}px;font-weight:900;line-height:110%;">${title}</td></tr>` : ''}
     </table></td></tr>`;
   }
   return `<tr><td class="hero" valign="top" bgcolor="${t.sheet}" background="${esc(src)}" style="background-image:url('${esc(src)}');background-position:center top;background-size:cover;background-repeat:no-repeat;">
 <!--[if gte mso 9]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:495pt;height:209pt;"><v:fill type="frame" src="${esc(src)}" color="${t.sheet}" /><v:textbox inset="0,0,0,0"><![endif]-->
 <div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
   <tr><td class="hero-top" valign="top" height="206" style="height:206px;padding:16px 14px 0;">${logo}</td></tr>
-  <tr><td class="hero-title" valign="bottom" style="padding:0 14px 16px;color:#ffffff;font-family:${FONT};font-size:40px;font-weight:900;line-height:110%;text-shadow:0 1px 12px rgba(0,0,0,0.35);">${title}</td></tr>
+  <tr><td class="hero-title" valign="bottom" style="padding:0 14px 16px;color:#ffffff;font-family:${FONT};font-size:${size}px;font-weight:900;line-height:110%;text-shadow:0 1px 12px rgba(0,0,0,0.35);">${title}</td></tr>
 </table></div>
 <!--[if gte mso 9]></v:textbox></v:rect><![endif]-->
 </td></tr>`;

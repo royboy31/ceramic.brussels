@@ -42,6 +42,16 @@ footer (ceramic brussels or ceramic basel), and **Sections**:
   yellow, ochre or the header colour.
 - **Line** between rows, **Partner logos** (two per line).
 
+Every section's dialog has two tabs, **Content** and **Style** (2026-12-03).
+Style offers a few ready-made looks, drawn by `render.ts` in the theme's
+colours: title band (template's band, yellow, ochre, no colour; left or
+centred), banner (glowing or flat yellow, ochre, dotted outline, reversed),
+top photo (title over, under, or under on a yellow band; three title sizes),
+row (background, frame: none / thin line / dotted, text left or centred,
+more space, two columns aligned top or middle; on yellow or ochre the words
+turn black), line (thin, thick, dotted, ochre, space only), partner logos
+(2, 3 or 4 per line, white strip behind them).
+
 Every section can be hidden. The text editor offers the styles as fixed
 choices: large, small, italic paragraph, drop capital; bold, italic,
 **yellow background**, **yellow underline**; **text colour** (yellow, ochre,
