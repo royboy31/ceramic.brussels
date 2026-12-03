@@ -11,6 +11,7 @@ import { openPreviewAction } from './src/sanity/components/OpenPreviewAction';
 import { VipTool, VipToolIcon } from './src/sanity/components/VipTool';
 import { PREVIEWABLE_TYPES } from './src/sanity/previewPaths';
 import { NewsletterPane } from './src/sanity/components/NewsletterPane';
+import { saveNewsletterAction } from './src/sanity/components/SaveNewsletterAction';
 
 // Singletons must not be creatable or deletable from the Studio.
 const SINGLETONS = new Set(['siteSettings', 'navigation', 'homepage']);
@@ -84,7 +85,14 @@ export default defineConfig({
         ? prev.filter(({ action }) => action !== 'unpublish' && action !== 'delete' && action !== 'duplicate')
         : // Our duplicate in place of the built-in, which copies the slug too and
           // leaves two documents claiming one URL. See DuplicateAction.tsx.
-          prev.map((action) => (action.action === 'duplicate' ? duplicateAction : action));
+          prev.map((action) =>
+            action.action === 'duplicate'
+              ? duplicateAction
+              : // A newsletter's Publish only saves it: worded so (SaveNewsletterAction.tsx).
+                action.action === 'publish' && schemaType === 'newsletter'
+                ? saveNewsletterAction(action)
+                : action,
+          );
       // The page builder's template actions, on every type that has a
       // sections stack. The components return null elsewhere, so listing
       // them broadly is harmless; the set keeps the menu short.
