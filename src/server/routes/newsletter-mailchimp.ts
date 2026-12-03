@@ -158,10 +158,29 @@ export const POST: APIRoute = async ({ request }) => {
 
       case 'prepare': {
         const campaign = await upsert(call, body);
-        const [full, checklist] = await Promise.all([
-          call('GET', `/campaigns/${campaign.id}?fields=id,web_id,status,recipients.recipient_count,recipients.list_name,recipients.segment_text,archive_url`),
-          call('GET', `/campaigns/${campaign.id}/send-checklist`),
-        ]);
+        const look = () =>
+          Promise.all([
+            call('GET', `/campaigns/${campaign.id}?fields=id,web_id,status,recipients.recipient_count,recipients.list_name,recipients.segment_text,archive_url`),
+            call('GET', `/campaigns/${campaign.id}/send-checklist`),
+          ]);
+        let [full, checklist] = await look();
+        /**
+         * A new audience (the TEST list, 2026-12-03) can fail the checklist
+         * with "Your advanced segment is empty" (501) while counting its
+         * people; addressing everyone on the list by a condition every
+         * address meets passes it. Only then, and only with no saved
+         * segment chosen: the same people, not a different selection.
+         */
+        const emptySegment = (checklist.items ?? []).some((i: any) => i.type === 'error' && i.id === 501);
+        if (emptySegment && !(Number(body.segmentId) > 0)) {
+          await call('PATCH', `/campaigns/${campaign.id}`, {
+            recipients: {
+              list_id: clean(body.listId, 40),
+              segment_opts: { match: 'all', conditions: [{ condition_type: 'EmailAddress', field: 'EMAIL', op: 'contains', value: '@' }] },
+            },
+          });
+          [full, checklist] = await look();
+        }
         return json(200, {
           ok: true,
           campaignId: full.id,
