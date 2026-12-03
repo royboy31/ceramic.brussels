@@ -52,6 +52,23 @@ more space, two columns aligned top or middle; on yellow or ochre the words
 turn black), line (thin, thick, dotted, ochre, space only), partner logos
 (2, 3 or 4 per line, white strip behind them).
 
+**Headings sent as** (Settings, 2026-12-03). Gmail and Outlook on Windows
+load no web font, so there Noi Grotesk falls back to Helvetica/Arial.
+**Text** (the default, and what an older newsletter without the field
+does) sends live text exactly as before. **Pictures** draws labels,
+headlines and button words in Noi Grotesk: `render.ts` lists each one as a
+`TextSpec` (words, size, weight, colours, the width it has) and puts a
+picture in its place when it is given one, keeping the live text inside
+`<!--[if mso]>` so Outlook on Windows - which blocks pictures - shows text,
+never a "download pictures" box. Elsewhere the alt text is the words, in
+the heading's colour. The drawing is `src/sanity/components/newsletterPictures.ts`,
+in the Studio's browser with canvas and the site's own WOFF2 files: data
+URLs in the preview, uploaded to Sanity assets (`nlt-<hash>.png`, twice the
+size, solid background) on a test or a prepare, so the server and the send
+route are unchanged. Not yet pictures: the title band, the top photo's
+title, subtitles, the banner, card and offer titles. A merge tag in a
+heading keeps it as text.
+
 Every section can be hidden. The text editor offers the styles as fixed
 choices: large, small, italic paragraph, drop capital; bold, italic,
 **yellow background**, **yellow underline**; **text colour** (yellow, ochre,
