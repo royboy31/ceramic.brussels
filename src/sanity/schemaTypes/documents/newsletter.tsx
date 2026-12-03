@@ -379,10 +379,31 @@ export const nlColumn = defineType({
 
 const hidden = defineField({ name: 'hidden', title: 'Hide this section', type: 'boolean', initialValue: false });
 
+/**
+ * Every section's dialog has two tabs: Content (what it says) and Style (a
+ * few ready-made looks, Kamindu 2026-12-03). The looks are names, drawn by
+ * src/newsletter/render.ts in each theme's colours, never free values.
+ */
+const TABS = [
+  { name: 'content', title: 'Content', default: true },
+  { name: 'style', title: 'Style' },
+];
+const choice = (name: string, title: string, list: { title: string; value: string | number }[], o: { description?: string; initialValue?: string | number; vertical?: boolean } = {}) =>
+  defineField({
+    name,
+    title,
+    type: typeof list[0].value === 'number' ? 'number' : 'string',
+    group: 'style',
+    description: o.description,
+    initialValue: o.initialValue,
+    options: { list, layout: 'radio', direction: o.vertical ? 'vertical' : 'horizontal' },
+  } as any);
+
 export const nlRow = defineType({
   name: 'nlRow',
   title: 'Row (one or two columns)',
   type: 'object',
+  groups: TABS,
   fields: [
     /**
      * One list of up to two columns rather than a `left` and a `right`
@@ -393,33 +414,35 @@ export const nlRow = defineType({
       name: 'columns',
       title: 'Columns',
       type: 'array',
+      group: 'content',
       description: 'One column is the whole width, two sit side by side. On a phone the second goes under the first.',
       of: [defineArrayMember({ type: 'nlColumn' })],
       validation: (rule) => rule.max(2),
     }),
-    defineField({
-      name: 'align',
-      title: 'Columns aligned',
-      type: 'string',
-      options: { list: [{ title: 'At the top', value: 'top' }, { title: 'In the middle', value: 'middle' }], layout: 'radio', direction: 'horizontal' },
-      initialValue: 'top',
-    }),
-    defineField({
-      name: 'background',
-      title: 'Background',
-      type: 'string',
-      options: {
-        list: [
-          { title: 'None', value: '' },
-          { title: 'Yellow', value: 'highlight' },
-          { title: 'Ochre', value: 'accent' },
-          { title: 'Header colour', value: 'header' },
-        ],
-        layout: 'radio',
-        direction: 'horizontal',
-      },
-    }),
-    hidden,
+    choice('background', 'Background', [
+      { title: 'None', value: '' },
+      { title: 'Yellow', value: 'highlight' },
+      { title: 'Ochre', value: 'accent' },
+      { title: 'Header colour', value: 'header' },
+    ], { description: 'On yellow or ochre the words turn black, whatever the template.' }),
+    choice('frame', 'Frame', [
+      { title: 'None', value: '' },
+      { title: 'Thin line', value: 'line' },
+      { title: 'Dotted', value: 'dotted' },
+    ], { description: 'A box around the row, set in from the edges. A background goes inside it.' }),
+    choice('textAlign', 'Text', [
+      { title: 'Left', value: '' },
+      { title: 'Centred', value: 'center' },
+    ]),
+    choice('spacing', 'Space above and below', [
+      { title: 'Normal', value: '' },
+      { title: 'More', value: 'airy' },
+    ]),
+    choice('align', 'Two columns aligned', [
+      { title: 'At the top', value: 'top' },
+      { title: 'In the middle', value: 'middle' },
+    ], { initialValue: 'top' }),
+    { ...hidden, group: 'content' },
   ],
   preview: {
     select: { columns: 'columns', hidden: 'hidden' },
@@ -435,7 +458,22 @@ export const nlHeader = defineType({
   title: 'Title band',
   type: 'object',
   description: 'The big title on the theme’s header colour: "ceramic brussels monthly / November edition".',
-  fields: [defineField({ name: 'title', title: 'Title', type: 'text', rows: 2 }), defineField({ name: 'edition', title: 'Second line', type: 'string' }), hidden],
+  groups: TABS,
+  fields: [
+    defineField({ name: 'title', title: 'Title', type: 'text', rows: 2, group: 'content' }),
+    defineField({ name: 'edition', title: 'Second line', type: 'string', group: 'content' }),
+    choice('style', 'Colour', [
+      { title: 'The template’s band', value: '' },
+      { title: 'Yellow', value: 'highlight' },
+      { title: 'Ochre', value: 'accent' },
+      { title: 'No colour', value: 'plain' },
+    ], { vertical: true }),
+    choice('align', 'Title', [
+      { title: 'Left', value: '' },
+      { title: 'Centred', value: 'center' },
+    ]),
+    { ...hidden, group: 'content' },
+  ],
   preview: { select: { title: 'title', subtitle: 'edition' }, prepare: ({ title, subtitle }) => ({ title: title || 'Title band', subtitle: `Title band${subtitle ? ` · ${subtitle}` : ''}` }) },
 });
 
@@ -443,7 +481,19 @@ export const nlBanner = defineType({
   name: 'nlBanner',
   title: 'Yellow banner',
   type: 'object',
-  fields: [defineField({ name: 'text', title: 'Text', type: 'string' }), defineField({ name: 'url', title: 'Link', type: 'url' }), hidden],
+  groups: TABS,
+  fields: [
+    defineField({ name: 'text', title: 'Text', type: 'string', group: 'content' }),
+    defineField({ name: 'url', title: 'Link', type: 'url', group: 'content' }),
+    choice('style', 'Look', [
+      { title: 'Yellow, glowing (as in the campaigns)', value: '' },
+      { title: 'Yellow, flat', value: 'flat' },
+      { title: 'Ochre', value: 'accent' },
+      { title: 'Dotted outline', value: 'outline' },
+      { title: 'Reversed (the text colour as the band)', value: 'inverse' },
+    ], { vertical: true }),
+    { ...hidden, group: 'content' },
+  ],
   preview: { select: { title: 'text' }, prepare: ({ title }) => ({ title: title || 'Banner', subtitle: 'Yellow banner' }) },
 });
 
@@ -451,18 +501,22 @@ export const nlHero = defineType({
   name: 'nlHero',
   title: 'Top photo with title',
   type: 'object',
+  groups: TABS,
   fields: [
-    picture('image', 'Photo', { hotspot: true, description: 'Cut to 660 × 283 around its focus point.' }),
-    defineField({ name: 'title', title: 'Title', type: 'text', rows: 2 }),
-    defineField({
-      name: 'layout',
-      title: 'Layout',
-      type: 'string',
-      options: { list: [{ title: 'Title over the photo, with the logo', value: 'over' }, { title: 'Title under the photo', value: 'under' }], layout: 'radio' },
-      initialValue: 'over',
-    }),
-    defineField({ name: 'url', title: 'Link (title under the photo only)', type: 'url' }),
-    hidden,
+    { ...picture('image', 'Photo', { hotspot: true, description: 'Cut to 660 × 283 around its focus point.' }), group: 'content' },
+    defineField({ name: 'title', title: 'Title', type: 'text', rows: 2, group: 'content' }),
+    defineField({ name: 'url', title: 'Link (title under the photo only)', type: 'url', group: 'content' }),
+    choice('layout', 'Layout', [
+      { title: 'Title over the photo, with the logo', value: 'over' },
+      { title: 'Title under the photo', value: 'under' },
+      { title: 'Title under the photo, on a yellow band', value: 'band' },
+    ], { initialValue: 'over', vertical: true }),
+    choice('titleSize', 'Title size', [
+      { title: 'Smaller', value: 'small' },
+      { title: 'Normal', value: '' },
+      { title: 'Larger', value: 'large' },
+    ]),
+    { ...hidden, group: 'content' },
   ],
   preview: { select: { title: 'title', media: 'image' }, prepare: ({ title, media }) => ({ title: title || 'Top photo', media, subtitle: 'Top photo' }) },
 });
@@ -471,19 +525,33 @@ export const nlRule = defineType({
   name: 'nlRule',
   title: 'Line',
   type: 'object',
-  fields: [hidden],
-  preview: { prepare: () => ({ title: '———', subtitle: 'Line between rows' }) },
+  fields: [
+    { ...choice('style', 'Style', [
+      { title: 'Thin line', value: '' },
+      { title: 'Thick line', value: 'thick' },
+      { title: 'Dotted line', value: 'dotted' },
+      { title: 'Ochre line', value: 'accent' },
+      { title: 'Space only, no line', value: 'space' },
+    ], { vertical: true }), group: undefined },
+    hidden,
+  ],
+  preview: {
+    select: { style: 'style' },
+    prepare: ({ style }) => ({ title: style === 'space' ? '(space)' : style === 'dotted' ? '· · · · · ·' : style === 'thick' ? '▬▬▬▬' : '———', subtitle: 'Line between rows' }),
+  },
 });
 
 export const nlPartners = defineType({
   name: 'nlPartners',
   title: 'Partner logos',
   type: 'object',
+  groups: TABS,
   fields: [
     defineField({
       name: 'logos',
-      title: 'Logos (two per line)',
+      title: 'Logos',
       type: 'array',
+      group: 'content',
       of: [
         defineArrayMember({
           type: 'object',
@@ -493,7 +561,16 @@ export const nlPartners = defineType({
         }),
       ],
     }),
-    hidden,
+    choice('perLine', 'Logos per line', [
+      { title: '2', value: 2 },
+      { title: '3', value: 3 },
+      { title: '4', value: 4 },
+    ], { description: 'Empty is two. A single logo is always the whole width.' }),
+    choice('background', 'Background', [
+      { title: 'None', value: '' },
+      { title: 'White strip', value: 'white' },
+    ], { description: 'For dark logos in the black VIP template.' }),
+    { ...hidden, group: 'content' },
   ],
   preview: { select: { logos: 'logos' }, prepare: ({ logos }) => ({ title: `${(logos ?? []).length} logos`, subtitle: 'Partner logos' }) },
 });

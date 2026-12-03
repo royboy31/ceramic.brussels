@@ -47,6 +47,8 @@ export interface Theme {
   legal: string;
   /** Which fair the footer logo and dates belong to. */
   footer: 'brussels' | 'basel';
+  /** Set by a row whose Style tab says "Text: centred", never by a theme. */
+  centre?: boolean;
 }
 
 const YELLOW = '#ffee00';
