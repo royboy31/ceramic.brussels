@@ -54,6 +54,25 @@ export interface TextSpec {
   underline?: boolean;
   /** The soft shadow of a title over a photo. */
   shadow?: boolean;
+  /** A rich-text paragraph: its words in styled runs (text holds them all, for the alt). */
+  runs?: TextRun[];
+  /** The first letter large over two lines. */
+  dropcap?: boolean;
+  /** A list item: a bullet, the words set in 18 px. */
+  bullet?: boolean;
+}
+/** Part of a paragraph in one style; unset means the paragraph's own. */
+export interface TextRun {
+  text: string;
+  weight?: number;
+  italic?: boolean;
+  color?: string;
+  size?: number;
+  lineHeight?: number;
+  /** Highlighter colour behind the words. */
+  mark?: string;
+  /** Underline: colour and thickness. */
+  under?: { color: string; thickness: number };
 }
 export interface TextPicture {
   src: string;
@@ -155,8 +174,9 @@ function img(image: Any | undefined, width: number, o: Theme, opts: RenderOption
  * or "yellow underline" look like, so a theme change restyles every
  * newsletter already written.
  */
-export function richText(blocks: Any[] | undefined, t: Theme): string {
+export function richText(blocks: Any[] | undefined, t: Theme, pic?: { o: RenderOptions; width: number; ink: string }): string {
   if (!Array.isArray(blocks)) return '';
+  const drawn = pic?.o.asPictures ? pic : undefined;
   const out: string[] = [];
   let list: string[] | null = null;
   const flush = () => {
@@ -178,6 +198,19 @@ export function richText(blocks: Any[] | undefined, t: Theme): string {
       // an ordinary letter (the mso rule in the head).
       html = html.replace(/^((?:<[^>]+>)*)([^<&\s]|&[a-z]+;)/i, `$1<span class="dropcap">$2</span>`);
     }
+    const asPicture = drawn && paragraph(block, defs, t, drawn.ink, drawn.width);
+    if (asPicture) {
+      const [spec, href] = asPicture;
+      if (block.listItem) {
+        flush();
+        out.push(`<div style="margin:0 0 4px;">${branded(`<ul style="margin:0;padding:0 0 0 18px;"><li>${html}</li></ul>`, spec, drawn.o, href)}</div>`);
+        continue;
+      }
+      flush();
+      const style = block.style === 'big' ? ' class="big"' : block.style === 'small' ? ' class="small"' : block.style === 'italic' ? ' style="font-style:italic;"' : '';
+      out.push(`<p${style}>${branded(html || '&nbsp;', spec, drawn.o, href)}</p>`);
+      continue;
+    }
     if (block.listItem) {
       list ??= [];
       list.push(`<li style="margin:0 0 4px;">${html}</li>`);
@@ -190,6 +223,58 @@ export function richText(blocks: Any[] | undefined, t: Theme): string {
   }
   flush();
   return out.join('\n');
+}
+
+const percent = (lh: string, size: number) => (/%$/.test(lh) ? (size * parseFloat(lh)) / 100 : Number(lh) > 0 ? size * Number(lh) : size * 1.4);
+
+/**
+ * A paragraph as a picture spec, and the one address it links to; null when
+ * it cannot be one picture: links to two places (a picture is one link).
+ */
+function paragraph(block: Any, defs: Any[], t: Theme, ink: string, width: number): [Omit<TextSpec, 'key'>, string | null] | null {
+  const base = block.style === 'big' ? 18 : block.style === 'small' ? 12 : t.textSize;
+  // .small keeps the text's line height (a percentage inherits as pixels); .big has its own.
+  const lineHeight = block.style === 'big' ? 18 * 1.4 : percent(t.textLineHeight, t.textSize);
+  const hrefs = new Set<string>();
+  const runs: TextRun[] = (block.children ?? []).map((span: Any) => {
+    const run: TextRun = { text: String(span.text ?? '') };
+    for (const mark of span.marks ?? []) {
+      if (mark === 'strong') run.weight = 700;
+      else if (mark === 'em') run.italic = true;
+      else if (mark === 'highlight') Object.assign(run, { mark: t.highlight, color: t.highlightText });
+      else if (mark === 'yellowUnderline') run.under = { color: t.highlight, thickness: 3 };
+      else {
+        const def = defs.find((d) => d._key === mark);
+        if (def?._type === 'link') {
+          const href = safeUrl(def.href);
+          if (href) {
+            hrefs.add(href);
+            run.color = t.text;
+            run.under ??= { color: t.text, thickness: 1 };
+          }
+        } else if (def?._type === 'textColour') {
+          const colour = TEXT_COLOURS[def.colour]?.value(t);
+          if (colour) run.color = colour;
+        } else if (def?._type === 'textSize') {
+          const size = Number(def.size);
+          if (size >= 9 && size <= 60) Object.assign(run, { size, lineHeight: size * 1.2 });
+        }
+      }
+    }
+    return run;
+  });
+  if (hrefs.size > 1) return null;
+  const text = runs.map((r) => r.text).join('');
+  return [
+    ts(text, base, 400, ink, ground(t), lineHeight, width, {
+      runs,
+      italic: block.style === 'italic' || undefined,
+      dropcap: block.style === 'dropcap' || undefined,
+      bullet: block.listItem ? true : undefined,
+      align: t.centre ? 'center' : 'left',
+    }),
+    [...hrefs][0] ?? null,
+  ];
 }
 
 function applyMark(s: string, mark: string, defs: Any[], t: Theme): string {
@@ -224,6 +309,7 @@ function applyMark(s: string, mark: string, defs: Any[], t: Theme): string {
 /** Two FNV-1a hashes of what the picture shows: same words, same look, same key. */
 function keyOf(spec: Omit<TextSpec, 'key'>): string {
   const extra = spec.italic || spec.underline || spec.shadow ? [spec.italic ? 1 : 0, spec.underline ? 1 : 0, spec.shadow ? 1 : 0] : [];
+  if (spec.runs || spec.dropcap || spec.bullet) extra.push(JSON.stringify([spec.runs ?? null, spec.dropcap ? 1 : 0, spec.bullet ? 1 : 0]) as never);
   const s = JSON.stringify(['v1', spec.text, spec.size, spec.weight, spec.color, spec.bg, spec.lineHeight, spec.maxWidth, spec.align, spec.spacing, ...extra]);
   let a = 0x811c9dc5;
   let b = 0x01000193;
@@ -244,14 +330,35 @@ function keyOf(spec: Omit<TextSpec, 'key'>): string {
  */
 function branded(live: string, spec: Omit<TextSpec, 'key'>, o: RenderOptions, href?: string | null): string {
   if (!o.asPictures || !spec.text.trim() || spec.text.includes('*|')) return live;
+  // Small words across the whole sheet would shrink past reading on a
+  // phone: a second picture, set at the phone's width, takes over there.
+  const phone = spec.maxWidth > PHONE + 20 && spec.size < 24 ? { ...spec, maxWidth: PHONE } : null;
+  const desk = picture(spec, o, href);
+  const small = phone && picture(phone, o, href);
+  if (!desk || (phone && !small)) return live;
+  const shown = small
+    ? `<div class="pic-desk">${desk}</div><div class="pic-phone" style="display:none;max-height:0;overflow:hidden;">${small}</div>`
+    : desk;
+  return `<!--[if mso]>${live}<![endif]--><!--[if !mso]><!-->${shown}<!--<![endif]-->`;
+}
+
+/** On a phone the phone-width pictures take over (Pictures only: Text mode's HTML is as it was). */
+const PHONE_PICTURES = `    .pic-desk { display: none !important; }
+    .pic-phone { display: block !important; max-height: none !important; overflow: visible !important; }
+`;
+
+/** Text width on a phone: 375 less the 20 px a side of .col-pad. */
+const PHONE = 335;
+
+function picture(spec: Omit<TextSpec, 'key'>, o: RenderOptions, href?: string | null): string | null {
   const full: TextSpec = { ...spec, key: keyOf(spec) };
   if (o.collect && !o.collect.some((s) => s.key === full.key)) o.collect.push(full);
   const p = o.pictures?.[full.key];
-  if (!p) return live;
+  if (!p) return null;
   const alt = esc(spec.text).replace(/\r?\n/g, ' ');
   let tag = `<img src="${esc(p.src)}" width="${p.width}" height="${p.height}" alt="${alt}" style="display:block;${spec.align === 'center' ? 'margin:0 auto;' : spec.align === 'right' ? 'margin:0 0 0 auto;' : ''}width:${p.width}px;max-width:100%;height:auto;border:0;font-family:Helvetica,Arial,sans-serif;font-size:${spec.size}px;font-weight:${spec.weight >= 600 ? 'bold' : 'normal'};${spec.italic ? 'font-style:italic;' : ''}line-height:${spec.lineHeight}px;color:${spec.color};">`;
   if (href) tag = `<a href="${esc(href)}" style="text-decoration:none;color:${spec.color};">${tag}</a>`;
-  return `<!--[if mso]>${live}<![endif]--><!--[if !mso]><!-->${tag}<!--<![endif]-->`;
+  return tag;
 }
 
 /** A spec with the usual defaults: plain, left, no letter spacing. */
@@ -322,7 +429,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
       return cell(`<div class="headline" style="color:${t.headline};font-family:${FONT};font-size:${size}px;font-weight:900;line-height:118%;">${words}</div>`, `20px ${PAD}px 16px`);
     }
     case 'nlText':
-      return cell(`<div class="text" style="color:${t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t)}</div>`);
+      return cell(`<div class="text" style="color:${t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t, { o, width, ink: t.text })}</div>`);
     case 'nlImage': {
       const small = it.width === 'small';
       const tag = small ? smallImage(it, t, o) : img(it.image, width, t, o, it.url, it.aspect ? Number(it.aspect) : undefined);
@@ -347,7 +454,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
       return cell(
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:${it.accent ? `3px dotted ${t.accent}` : `2px dotted ${t.line}`};">
           ${it.title ? `<tr><td align="${it.accent ? 'left' : 'right'}" style="padding:${it.accent ? '6px 10px 2px' : '12px 10px 6px'};font-family:${FONT};font-size:${it.accent ? 17 : 19}px;font-weight:600;font-style:italic;color:${it.accent ? t.accent : t.subtitle};">${branded(lines(it.title), ts(it.title, it.accent ? 17 : 19, 600, it.accent ? t.accent : t.subtitle, ground(t), (it.accent ? 17 : 19) * 1.2, width - 24, { italic: true, align: it.accent ? 'left' : 'right' }), o)}</td></tr>` : ''}
-          <tr><td class="text" style="padding:0 10px 10px;color:${it.accent ? t.accent : t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t)}</td></tr>
+          <tr><td class="text" style="padding:0 10px 10px;color:${it.accent ? t.accent : t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t, { o, width: width - 26, ink: it.accent ? t.accent : t.text })}</td></tr>
           ${it.button?.label ? `<tr><td align="center" style="padding:4px 10px 18px;">${button(it.button, t, o)}</td></tr>` : ''}
         </table>`,
         `8px ${PAD}px 20px`,
@@ -633,7 +740,7 @@ function footer(doc: Any, t: Theme, site: string, o: RenderOptions): string {
 </table></td></tr>`;
 }
 
-function head(doc: Any, t: Theme, site: string): string {
+function head(doc: Any, t: Theme, site: string, pictures = false): string {
   const font = (w: number) =>
     `@font-face { font-family: 'Noi Grotesk'; font-weight: ${w}; font-style: normal; src: url('${site}/fonts/noi-grotesk-${w}.woff2') format('woff2'); }`;
   return `<!doctype html>
@@ -666,7 +773,7 @@ function head(doc: Any, t: Theme, site: string): string {
   .small { font-size: 12px !important; }
   .dropcap { float: left; font-size: 44px; line-height: 38px; padding: 2px 3px 0 0; font-weight: 400; }
   @media only screen and (max-width: 680px) {
-    .sheet { width: 100% !important; }
+${pictures ? PHONE_PICTURES : ''}    .sheet { width: 100% !important; }
     .col { max-width: 100% !important; width: 100% !important; }
     .col-pad { padding-left: 20px !important; padding-right: 20px !important; }
     .hero-top { height: 150px !important; }
@@ -691,7 +798,7 @@ export function renderNewsletter(doc: Any, o: RenderOptions): string {
     .filter((s: Any) => !s?.hidden)
     .map((s: Any) => section(s, t, o, site))
     .join('\n');
-  return `${head(doc, t, site)}
+  return `${head(doc, t, site, o.asPictures)}
 <body style="margin:0;padding:0;background-color:${t.page};">
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;">${esc(doc.previewText ?? '')}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${t.page};">
