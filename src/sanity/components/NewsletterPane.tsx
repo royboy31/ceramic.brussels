@@ -106,25 +106,27 @@ export function NewsletterPane({ document, documentId }: Props) {
   // Headings sent as pictures: the preview shows them drawn (kept in the
   // page, not uploaded), live text until they are.
   const [drawn, setDrawn] = useState(0);
-  const wanted = useRef<TextSpec[]>([]);
-  const previewHtml = useMemo(() => {
+  const { previewHtml, wanted } = useMemo(() => {
     const collect: TextSpec[] = [];
     const out = renderNewsletter(doc, { projectId, dataset, siteUrl: SITE, placeholders: true, collect, pictures: knownPreviews() });
-    wanted.current = collect;
-    return out.replace('<head>', '<head><base target="_blank"><style>html{overflow-anchor:none}</style>');
+    return { previewHtml: out.replace('<head>', '<head><base target="_blank"><style>html{overflow-anchor:none}</style>'), wanted: collect };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, projectId, dataset, drawn]);
+  // Keyed on what is wanted, not on the HTML: switching to pictures leaves
+  // the HTML as it was until they are drawn.
+  const wantedKeys = wanted.map((s) => s.key).join(',');
   useEffect(() => {
     const known = knownPreviews();
-    if (!wanted.current.some((s) => !known[s.key])) return;
+    if (!wanted.some((s) => !known[s.key])) return;
     const id = window.setTimeout(() => {
-      previewPictures(wanted.current).then(
+      previewPictures(wanted).then(
         () => setDrawn((n) => n + 1),
         (e) => setError((e as Error).message),
       );
     }, 400);
     return () => window.clearTimeout(id);
-  }, [previewHtml]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedKeys]);
   const [firstHtml] = useState(previewHtml);
   const latest = useRef(previewHtml);
   latest.current = previewHtml;
