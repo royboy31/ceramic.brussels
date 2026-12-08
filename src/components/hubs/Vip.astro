@@ -142,6 +142,12 @@ const venueKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase(
    only its time, so the name is not said twice (Félicie, 2026-12-03). */
 const titleIsVenue = (e: any) =>
   !!String(e.place ?? '').trim() && venueKey(String(e.place)) === venueKey(lines(e.title).join(' '));
+/* "EN, NL / Discovery tour — …": the languages ticked on the event, in
+   front, as on the talks tab (Félicie, 2026-12-08: "we select the
+   languages, but it doesn't appear on the website"). */
+const langPrefix = (e: any) => (e.languages?.length ? `${e.languages.join(', ')} / ` : '');
+/* The event's Link, then its More links, each drawn once. */
+const eventLinks = (e: any) => [e.link, ...(e.moreLinks ?? [])].filter(Boolean);
 const byVenue = (list: any[]): VenueGroup[] => {
   const groups: VenueGroup[] = [];
   for (const e of list) {
@@ -510,6 +516,7 @@ const rateLink =
                       <article class="row">
                         <div class="row-copy">
                           <h4 class="event-line" {...styleAttrs(e.titleStyle)}>
+                            {langPrefix(e)}
                             {titleIsVenue(e) ? whenLine(e) : `${lines(e.title).join(' ')} — ${whenLine(e)}`}
                           </h4>
                           {e.address && (
@@ -530,9 +537,11 @@ const rateLink =
                           {/* The pill that ends the row, from the event's Link (#14).
                               The label is a name as often as not - "discover
                               Puilaetco" - so its capitals stand. */}
-                          {e.link && (
+                          {eventLinks(e).length > 0 && (
                             <p class="links">
-                              <LinkPill lang={lang} link={e.link} preserveCase />
+                              {eventLinks(e).map((l: any) => (
+                                <LinkPill lang={lang} link={l} preserveCase />
+                              ))}
                             </p>
                           )}
                         </div>
