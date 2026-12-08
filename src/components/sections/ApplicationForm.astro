@@ -2,6 +2,7 @@
 import type { LocaleId } from '../../lib/locales';
 import { localePath, useTranslations } from '../../lib/i18n';
 import { styleAttrs } from '../../lib/textStyle';
+import Turnstile from '../Turnstile.astro';
 
 /**
  * The gallery application form.
@@ -115,6 +116,7 @@ const fields = [
           </button>
           <p class="status body-24" data-status role="status" aria-live="polite" />
         </div>
+        <Turnstile lang={lang} />
       </form>
     )
   }
@@ -191,6 +193,8 @@ const fields = [
       } catch {
         say(form.dataset.error!, 'bad');
       }
+      // A Turnstile token is good once: a fresh one for the next try.
+      (window as any).turnstile?.reset?.(form.querySelector('.cf-turnstile'));
       button.disabled = false;
       button.innerHTML = idle;
     });

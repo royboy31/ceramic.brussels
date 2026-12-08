@@ -2,6 +2,7 @@
 import type { LocaleId } from '../../lib/locales';
 import { useTranslations } from '../../lib/i18n';
 import { styleAttrs } from '../../lib/textStyle';
+import Turnstile from '../Turnstile.astro';
 
 /**
  * The newsletter signup block (launch call, 2026-10-01): one email field
@@ -76,6 +77,7 @@ const id = section.anchor || 'newsletter';
       </button>
     </div>
     <p class="status body-24" data-status role="status" aria-live="polite" />
+    <Turnstile lang={lang} />
   </form>
 </section>
 
@@ -135,6 +137,8 @@ const id = section.anchor || 'newsletter';
       } catch {
         say(form.dataset.error!, 'bad');
       }
+      // A Turnstile token is good once: a fresh one for the next try.
+      (window as any).turnstile?.reset?.(form.querySelector('.cf-turnstile'));
       button.disabled = false;
       button.innerHTML = idle;
     });
