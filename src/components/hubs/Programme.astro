@@ -94,6 +94,9 @@ const isPage = tab === 'la-cambre';
 const isPass = tab === 'exhibition-pass';
 /** The award ceremony tab: one column of pictures, one of the ceremony's events. */
 const isAwards = tab === 'awards';
+/** The talks tab: its page's blocks (the photo row) go under the day list
+ * rather than above it (Félicie, 2026-12-08). */
+const sectionsAfterDays = !isPage && !isAwards && !isPass;
 
 /**
  * The design draws a day's award ceremony as one block: "{ award ceremony }",
@@ -157,7 +160,7 @@ const altPaths = hubAltPaths('programme', tab);
       )
     }
 
-    {page && <PageSections lang={lang} sections={page.sections} />}
+    {page && !sectionsAfterDays && <PageSections lang={lang} sections={page.sections} />}
 
     {
       page?.body && (
@@ -341,6 +344,12 @@ const altPaths = hubAltPaths('programme', tab);
         </div>
       )
     }
+
+    {page && sectionsAfterDays && (
+      <div class="after-days">
+        <PageSections lang={lang} sections={page.sections} />
+      </div>
+    )}
 
     {
       isPass && exhibitions.length > 0 && (
@@ -530,6 +539,10 @@ const altPaths = hubAltPaths('programme', tab);
   }
   .days details {
     border-top: 2px solid;
+  }
+  /* The talks page's photo row, under the day list. */
+  .after-days {
+    margin-top: 80px;
   }
   .days summary {
     cursor: pointer;
