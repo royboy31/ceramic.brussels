@@ -3,6 +3,7 @@ import { getSecret } from 'astro:env/server';
 import { sanityClient } from 'sanity:client';
 import { DEFAULT_LOCALE, LOCALE_IDS, type LocaleId } from '../../lib/locales';
 import { brevoKey, fill, mailDryRun, paragraphs, sendMail } from '../mail';
+import { humanCheck } from '../turnstile';
 
 /**
  * POST /api/newsletter - the newsletter signup block
@@ -149,6 +150,11 @@ export const POST: APIRoute = async ({ request }) => {
   // The hidden field only a bot fills in: say yes, save nothing.
   if (typeof body.website === 'string' && body.website.trim()) {
     return wantsJson ? json(200, { ok: true }) : page(200, 'Thank you', 'You are on the list.');
+  }
+
+  // Cloudflare Turnstile (src/server/turnstile.ts): no valid token, no request.
+  if (!(await humanCheck(request, body, 'newsletter'))) {
+    return answer(400, 'check', 'Please try again', 'We could not confirm the request came from a person. Please reload the page and try again.');
   }
 
   const lang = (LOCALE_IDS as string[]).includes(body.lang) ? (body.lang as LocaleId) : DEFAULT_LOCALE;

@@ -2,6 +2,7 @@
 import type { LocaleId } from '../lib/locales';
 import { localePath, useTranslations } from '../lib/i18n';
 import { GUEST_FUNCTIONS, GUEST_FUNCTION_KEYS } from '../server/vipGuests';
+import Turnstile from './Turnstile.astro';
 
 /**
  * "Not a VIP yet? Fill in the form below" - the right half of the VIP
@@ -107,6 +108,7 @@ const fields = [
   </div>
 
   <p class="status body-24" data-status role="status" aria-live="polite" />
+  <Turnstile lang={lang} />
 </form>
 
 <script>
@@ -175,6 +177,8 @@ const fields = [
       } catch {
         say(form.dataset.error!, 'bad');
       }
+      // A Turnstile token is good once: a fresh one for the next try.
+      (window as any).turnstile?.reset?.(form.querySelector('.cf-turnstile'));
       button.disabled = false;
       button.innerHTML = idle;
     });
