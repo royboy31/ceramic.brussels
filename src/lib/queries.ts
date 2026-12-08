@@ -24,6 +24,13 @@ const localised = (field: string) => `coalesce(${field}[$lang], ${field}.${DEFAU
  * keeps this additive - every component that already reads `title` keeps
  * working untouched, and only the ones that opt in to `titleStyle` render it.
  */
+/**
+ * A field that was a plain string and is now localised: the localised value,
+ * else the old string as it was, so the page reads both shapes while a
+ * migration runs (the moderator, 2026-12-07).
+ */
+const localisedOrPlain = (field: string) => `coalesce(${field}[$lang], ${field}.${DEFAULT_LOCALE}, ${field})`;
+
 const styled = (name: string, field: string = name) =>
   `"${name}": ${localised(field)}, "${name}Style": ${field}.style`;
 
@@ -160,7 +167,8 @@ const LINK = `{
   route,
   anchor,
   ${styled('label')},
-  "external": external,
+  // The French or Dutch address where the editor gave one (link.ts).
+  "external": coalesce(select($lang == "fr" => externalFr, $lang == "nl" => externalNl), external),
   "internal": internal->${LINK_TARGET}
 }`;
 
@@ -758,7 +766,7 @@ export function getEditionArchive(lang: LocaleId, year: number) {
       // the programme. The undated ones sort last and the page lists them
       // under the day rows.
       "events": *[_type == "programmeEvent" && references(^._id)] | order(startsAt asc, lower(title.en) asc){
-        _id, startsAt, section, moderator,
+        _id, startsAt, section, "moderator": ${localisedOrPlain('moderator')},
         ${styled('title')}, ${styled('description')}, ${styled('speakersText')},
         "speakers": speakers[]->{ _id, _type, name, "slug": slug.current, _type == "artist" => { ${ARTIST_GALLERY} } }
       }
@@ -1181,7 +1189,7 @@ export function getProgramme(lang: LocaleId) {
     `*[_type == "programmeEvent"
         && edition._ref == ${CURRENT_EDITION}._id
       ] | order(startsAt asc){
-      _id, startsAt, endsAt, kind, section, venue, languages, moderator, invitationOnly,
+      _id, startsAt, endsAt, kind, section, venue, languages, "moderator": ${localisedOrPlain('moderator')}, invitationOnly,
       "slug": slug.current,
       ${styled('title')},
       ${styled('location')},
@@ -1197,7 +1205,10 @@ export function getProgramme(lang: LocaleId) {
       image ${IMAGE},
       // Several pictures per event (#9) and the row's own pill (#14).
       "images": images[] ${IMAGE},
-      "link": link ${LINK}
+      "link": link ${LINK},
+      // More pills after it: "book in English", "reserveer in het Nederlands"
+      // (Félicie, 2026-12-08).
+      "moreLinks": moreLinks[] ${LINK}
     }`,
     { lang },
   );

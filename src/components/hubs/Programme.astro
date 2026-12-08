@@ -54,14 +54,15 @@ const onDay = (day: string) => listed.filter((e: any) => e.startsAt.startsWith(d
 const speakerHref = (s: any) => (s?._type === 'artist' ? artistHref(lang, s) : undefined);
 
 /**
- * The line under the title, "FR / with A, B & C": the languages, then the
+ * The line under the title, "with A, B & C" (the award ceremony keeps the
+ * languages in front, "FR / with …"): the
  * free-text speakers line verbatim (editors write the "with" themselves) or
  * the structured speakers with the translated prefix and links.
  */
 type MetaPart = { text: string } | { prefix: string; people: any[] };
-function metaParts(e: any): MetaPart[] {
+function metaParts(e: any, withLanguages = true): MetaPart[] {
   const parts: MetaPart[] = [];
-  if (e.languages?.length) parts.push({ text: e.languages.join(', ') });
+  if (withLanguages && e.languages?.length) parts.push({ text: e.languages.join(', ') });
   if (e.speakersText) parts.push({ text: e.speakersText });
   else if (e.speakers?.length) parts.push({ prefix: t('programme.speakers'), people: e.speakers });
   return parts;
@@ -77,6 +78,11 @@ function moderatorLine(e: any): string {
   if (!m) return '';
   return /^(moder|mod[ée]r|gemodereerd)/i.test(m) ? m : `${t('programme.moderatedBy')} ${m}`;
 }
+/**
+ * "FR / Artiste à l'honneur": a programme row puts the languages in front of
+ * the title (Félicie, 2026-12-07) rather than on the speakers line.
+ */
+const langPrefix = (e: any) => (e.languages?.length ? `${e.languages.join(', ')} / ` : '');
 /** Titles are written with line breaks in the Studio; keep them. */
 const lines = (s: string) => String(s ?? '').split(/\r?\n/);
 
@@ -265,7 +271,7 @@ const altPaths = hubAltPaths('programme', tab);
               </summary>
               <div class="events">
                 {onDay(day).map((e: any) => {
-                  const parts = metaParts(e);
+                  const parts = metaParts(e, false);
                   const copy = (
                     <div class="copy">
                       <b>{e.kind ? `{ ${kindLabel(e.kind)} }` : ''}</b>
@@ -274,6 +280,7 @@ const altPaths = hubAltPaths('programme', tab);
                         {lines(e.title).map((line, k) => (
                           <>
                             {k > 0 && <br />}
+                            {k === 0 && langPrefix(e)}
                             {line}
                           </>
                         ))}

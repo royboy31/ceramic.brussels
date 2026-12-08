@@ -152,7 +152,9 @@ export const programmeEvent = defineType({
     defineField({
       name: 'moderator',
       title: 'Moderator',
-      type: 'string',
+      // Localised since 2026-12-07 (Félicie: "does not allow translation");
+      // scripts/moderator-localise.mjs moved the old strings into `en`.
+      type: 'localeString',
       description:
         'Shown under the speakers, on the talks tab and on a previous edition\'s country focus tab. Write it as it should read on the talks tab: "Moderated by Pierre Naquin, …"; a name alone gets "moderated by" in front.',
     }),
@@ -194,6 +196,15 @@ export const programmeEvent = defineType({
       title: 'Link',
       type: 'link',
       description: 'The pill that ends the row: "book your visit", "discover Puilaetco". Left empty, no pill is drawn.',
+    }),
+    // Félicie, 2026-12-08: a discovery tour books in English and in Dutch.
+    defineField({
+      name: 'moreLinks',
+      title: 'More links',
+      type: 'array',
+      of: [defineArrayMember({ type: 'link' })],
+      description: 'Extra pills after the Link, in this order. Shown on the VIP programme.',
+      hidden: ({ document }) => document?.section !== 'vip',
     }),
     defineField({
       name: 'invitationOnly',
