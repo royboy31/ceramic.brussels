@@ -17,6 +17,10 @@ import type { LocaleId } from './locales';
  *   numbers; a ticket whose price is not a number is left out.
  * - images: one Sanity picture cropped to 16:9, 4:3 and 1:1, as Google asks.
  *
+ * The type is plain Event: Google's Rich Results Test does not pick up the
+ * ExhibitionEvent subtype at all ("No items detected", 2026-12-08), so the
+ * subtype rides along as additionalType.
+ *
  * Nothing here throws: a time or price it cannot read is skipped, and with no
  * readable slots the event falls back to the edition's start and end dates.
  * One bad value must never cost the build (see "Gotchas" in CLAUDE.md).
@@ -149,7 +153,8 @@ export function eventSchema({ lang, site, edition, settings, image, description,
   const first = pub[0];
   const last = pub.at(-1);
   const publicEvent = {
-    '@type': 'ExhibitionEvent',
+    '@type': 'Event',
+    additionalType: 'https://schema.org/ExhibitionEvent',
     '@id': `${home}#fair-${edition.year}`,
     name,
     ...(description ? { description } : {}),
@@ -167,9 +172,11 @@ export function eventSchema({ lang, site, edition, settings, image, description,
     const day = invite.filter((s) => s.date === date);
     const labels = [...new Set(day.map((s) => s.label).filter(Boolean))].join(' & ');
     graph.push({
-      '@type': 'ExhibitionEvent',
+      '@type': 'Event',
+      additionalType: 'https://schema.org/ExhibitionEvent',
       '@id': `${home}#opening-${date}`,
       name: `${name} — ${labels ? `${labels} ` : ''}(${invitationLabel})`,
+      ...(description ? { description } : {}),
       url: home,
       startDate: at(date, day[0].start),
       endDate: at(date, day.at(-1)!.end),
