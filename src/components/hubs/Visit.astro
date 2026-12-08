@@ -10,7 +10,8 @@ import PortableText from '../../components/PortableText.astro';
 import { LOCALE_IDS, type LocaleId } from '../../lib/locales';
 import { useTranslations, formatDate, localePath, type StringKey } from '../../lib/i18n';
 import { FAQ_CATEGORIES } from '../../lib/options';
-import { getHubPages, getSettings, getCurrentEdition, getPartners } from '../../lib/queries';
+import { getHubPages, getSettings, getCurrentEdition, getPartners, getHomepage } from '../../lib/queries';
+import { eventSchema } from '../../lib/eventSchema';
 import { HUBS, hubTabPath, pageForTab , hubAltPaths } from '../../lib/hubs';
 import { styleAttrs } from '../../lib/textStyle';
 
@@ -42,11 +43,12 @@ const faqGroups = (faq: any[] | undefined) => {
     .filter((g) => g.items.length > 0);
 };
 
-const [pages, settings, edition, partners] = await Promise.all([
+const [pages, settings, edition, partners, home] = await Promise.all([
   getHubPages(lang, 'visit'),
   getSettings(lang),
   getCurrentEdition(lang),
   getPartners(lang),
+  getHomepage(lang),
 ]);
 const page = pageForTab(pages, tab);
 const hubTab = HUBS.visit.tabs.find((x) => x.slug === tab);
@@ -79,6 +81,20 @@ const photos: any[] = (practical ? [...(info.images ?? []), ...(page?.images ?? 
 const siteName = settings?.siteName ?? 'ceramic brussels';
 const path = hubTabPath('visit', tab, lang);
 const altPaths = hubAltPaths('visit', tab);
+/* The same Event data as the homepage, on the tab that prints the hours and
+   tickets it is made from (src/lib/eventSchema.ts). Only this tab: food &
+   drinks, the floor plan and the FAQ are not the event. */
+const event = practical
+  ? eventSchema({
+      lang,
+      site: Astro.site ?? new URL('https://www.ceramic.brussels'),
+      edition,
+      settings,
+      image: home?.seo?.ogImage?.asset ? home.seo.ogImage : home?.heroImage,
+      description: home?.seo?.description ?? undefined,
+      invitationLabel: t('visit.invitation'),
+    })
+  : null;
 ---
 
 <Base
@@ -92,6 +108,7 @@ const altPaths = hubAltPaths('visit', tab);
   editId={practical ? 'siteSettings' : page?._id}
   editType={practical ? 'siteSettings' : page?._type}
 >
+  {event && <script type="application/ld+json" set:html={JSON.stringify(event)} slot="head" />}
   <HubNav lang={lang} route="visit" active={tab} pages={pages} />
 
   {
