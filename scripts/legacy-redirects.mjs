@@ -17,6 +17,8 @@
  *
  * Every target is checked against the build: a rule pointing at a page that
  * was not built fails the build instead of shipping a redirect to a 404.
+ * Each old URL gets two rules, with and without a trailing slash: Pages
+ * matches a source exactly, and the slashed form used to answer 404.
  * Targets carry the trailing slash, because Pages answers the slashless form
  * with a 308 of its own and the old URL would take two hops. An old URL that
  * is also a new page (/en/programme was an alias of food & drinks; it is the
@@ -239,6 +241,16 @@ function generate() {
     const had = rules.get(from);
     if (had && had !== to) fail(`${from} maps to both ${had} and ${to}`);
     rules.set(from, to);
+    // Pages matches a rule's source exactly: `/en/faq` does not catch
+    // `/en/faq/`, which answered 404 until the SEO audit of 2026-12-08 found
+    // /en/exhibitors/2025/. So every old URL gets its slashed form too,
+    // unless a page is built there (then the page answers it).
+    const slashed = from + '/';
+    if (!isPage(slashed)) {
+      const hadSlashed = rules.get(slashed);
+      if (hadSlashed && hadSlashed !== to) fail(`${slashed} maps to both ${hadSlashed} and ${to}`);
+      rules.set(slashed, to);
+    }
   };
 
   for (const lang of LANGS) {
