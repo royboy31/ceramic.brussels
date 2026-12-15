@@ -78,7 +78,9 @@ const FILTERS = {
     label: `${t('exhibitors.juryPrize')}${edition?.year ? ` ${edition.year - 1}` : ''}`,
     has: (ex: any) => ex.kind === 'jury-prize',
   },
-  publishers: { label: t('exhibitors.publishers'), has: (ex: any) => ex.kind === 'publisher' },
+  // "hall C" on this year's list (Félicie, 2026-12-15); a past year keeps
+  // "publishers", which is what its frame and its records say.
+  publishers: { label: t(year ? 'exhibitors.publishers' : 'exhibitors.hallC'), has: (ex: any) => ex.kind === 'publisher' },
 } as const;
 const FILTER_ORDER = year
   ? (['solo-show', 'country-focus', 'publishers', 'jury-prize', 'awards'] as const)

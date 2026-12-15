@@ -10,7 +10,10 @@
 
 export const EXHIBITOR_KINDS = [
   { title: 'Gallery', value: 'gallery' },
-  { title: 'Publisher', value: 'publisher' },
+  // Shown as "Hall C" since 2026-12-15 (Félicie): hall C is where the
+  // publishers stand, and the 2027 list filters on it. The stored value stays
+  // 'publisher', so no record needs migrating.
+  { title: 'Hall C', value: 'publisher' },
   { title: 'Jury prize solo show', value: 'jury-prize' },
   { title: 'Tribute / special presentation', value: 'tribute' },
 ] as const;

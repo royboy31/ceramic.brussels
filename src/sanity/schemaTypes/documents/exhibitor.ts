@@ -186,7 +186,7 @@ export const exhibitor = defineType({
         booth,
         country,
         year,
-        kind && kind !== 'gallery' ? kind : null,
+        kind && kind !== 'gallery' ? (kind === 'publisher' ? 'hall C' : kind) : null,
         solo ? 'solo show' : null,
       ]
         .filter(Boolean)
