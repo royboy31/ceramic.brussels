@@ -528,10 +528,20 @@ function infoCard(c: Any, base: Theme, o: RenderOptions, width: number): string 
   const t: Theme = c.filled ? { ...base, line: '#000000', text: '#000000' } : base;
   const bg = c.filled ? t.accent : ground(base);
   const inner = width - 22;
+  // A key that fits on one line keeps its leader line; a longer one wraps
+  // and drops it. Kept on one line, "VIP & media preview (upon invitation
+  // only)" pushed a half-width card under the photo beside it (Félicie,
+  // 2026-12-15). Noi Grotesk 16 px semibold runs about 9.3 px a character.
+  const fits = (key: unknown) => String(key ?? '').trim().length * 9.3 <= inner - 40;
+  const keyType = `font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};line-height:120%;`;
   const rows = (c.rows ?? [])
     .map(
       (r: Any) =>
-        `<tr><td style="padding:5px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="white-space:nowrap;padding-right:6px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};line-height:120%;">${branded(esc(r.key), ts(r.key, 16, 600, t.text, bg, 19, inner - 40), o, null, true)}</td><td width="100%" valign="bottom" style="padding-bottom:5px;"><div style="border-bottom:1px solid ${t.line};height:1px;font-size:1px;line-height:1px;">&nbsp;</div></td></tr></table></td></tr>
+        `<tr><td style="padding:5px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${
+          fits(r.key)
+            ? `<td style="white-space:nowrap;padding-right:6px;${keyType}">${branded(esc(r.key), ts(r.key, 16, 600, t.text, bg, 19, inner - 40), o, null, true)}</td><td width="100%" valign="bottom" style="padding-bottom:5px;"><div style="border-bottom:1px solid ${t.line};height:1px;font-size:1px;line-height:1px;">&nbsp;</div></td>`
+            : `<td style="${keyType}">${branded(esc(r.key), ts(r.key, 16, 600, t.text, bg, 19, inner), o)}</td>`
+        }</tr></table></td></tr>
          <tr><td style="padding:1px 0 6px;font-family:${FONT};font-size:13px;color:${t.text};line-height:140%;">${branded(lines(r.value), ts(r.value, 13, 400, t.text, bg, 18, inner), o)}</td></tr>`,
     )
     .join('');
