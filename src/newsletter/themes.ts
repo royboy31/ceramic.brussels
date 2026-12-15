@@ -49,6 +49,13 @@ export interface Theme {
   footer: 'brussels' | 'basel';
   /** Set by a row whose Style tab says "Text: centred", never by a theme. */
   centre?: boolean;
+  /** Set by a row: its Style tab's text alignment (left, centred, right). */
+  align?: 'left' | 'center' | 'right';
+  /**
+   * Set by a text block with its own size (Style): Large and Small follow it
+   * rather than the stylesheet's fixed 18 and 12, written on each paragraph.
+   */
+  sized?: boolean;
   /** Set by a row: the colour behind its items (its band, else the sheet). */
   ground?: string;
 }
