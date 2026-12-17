@@ -52,6 +52,18 @@ more space, two columns aligned top or middle; on yellow or ochre the words
 turn black), line (thin, thick, dotted, ochre, space only), partner logos
 (2, 3 or 4 per line, white strip behind them).
 
+**Exact values** (Félicie, 2026-12-15 and her ticketing PDF, 2026-12-17).
+Every item has a collapsed **Style** group: size, weight, alignment, line
+spacing, **space below**, button shape and colour, and so on. All optional:
+**an empty value must draw the item exactly as before** - compare the HTML
+of every saved newsletter, old code against new, before pushing a change to
+`render.ts`. For the ticketing design: info card values on the right
+(`layout: 'side'`), list lines with bold or italic words (`rich`, shown
+instead of `items`), the **Exhibitions** block (`nlShows`: a bar, the venue,
+its dates on the right), and a **picture** in the title band - a finished
+one alone, or a background with the title over it and the fair's logo and
+dates (`public/assets/newsletter/*-black.png`, change the dates each edition).
+
 **Headings sent as** (Settings, 2026-12-03). Gmail and Outlook on Windows
 load no web font, so there Noi Grotesk falls back to Helvetica/Arial.
 **Text** (the default, and what an older newsletter without the field

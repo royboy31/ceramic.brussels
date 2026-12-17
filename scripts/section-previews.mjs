@@ -76,6 +76,7 @@ const BLOCKS = {
   nlHeadline: () => `${line(M, 60, CW, 20)}${line(M, 90, CW, 20)}${line(M, 120, 150, 20)}`,
   nlText: () => text(M, 50, CW, 9),
   nlList: () => [0, 1, 2, 3].map((i) => `${rule(M, 46 + i * 34, CW)}<text x="${M}" y="${69 + i * 34}" font-family="sans-serif" font-size="14" fill="${INK}">↘</text>${line(M + 22, 60 + i * 34, 150 + (i % 2) * 40, 8, MUTED)}`).join('') + rule(M, 46 + 4 * 34 - 2, CW),
+  nlShows: () => [0, 1, 2].map((i) => `${rect(M, 26 + i * 52, CW, 18, ACID)}${line(M + 6, 31 + i * 52, 110 + (i % 2) * 50, 8)}${line(M, 54 + i * 52, 120, 6, MUTED)}${line(W - M - 70, 54 + i * 52, 70, 6, MUTED)}`).join(''),
   nlImage: () => picture(M, 30, CW, 140),
   nlButton: () => `<ellipse cx="${W / 2}" cy="100" rx="86" ry="42" fill="${INK}"/>${line(W / 2 - 44, 86, 88, 8, PAPER)}${line(W / 2 - 30, 104, 60, 8, PAPER)}`,
   nlInfoCard: () => `<rect x="${M}" y="24" width="${CW}" height="152" fill="${PAPER}" stroke="${INK}" stroke-width="2"/>${line(W - M - 110, 36, 96, 8)}${[0, 1, 2, 3].map((i) => `${line(M + 14, 60 + i * 28, 50, 8)}${rule(M + 74, 66 + i * 28, CW - 90)}${line(M + 14, 74 + i * 28, 120, 5, MUTED)}`).join('')}`,

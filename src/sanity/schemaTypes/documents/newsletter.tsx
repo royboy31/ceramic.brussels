@@ -170,6 +170,16 @@ const SPACINGS = [
 const spacingStyle = (description: string) =>
   st(defineField({ name: 'spacing', title: 'Space between lines', type: 'string', description, options: { list: SPACINGS, layout: 'radio', direction: 'horizontal' } }));
 
+/** The gap to the next item: "l'interligne entre tout ça" (her exhibition pass). */
+const belowField = defineField({
+  name: 'below',
+  title: 'Space below (px)',
+  type: 'number',
+  description: 'The gap before the next item, 0 to 80. Empty keeps the template’s.',
+  validation: (rule) => rule.min(0).max(80),
+});
+const belowStyle = () => st(belowField);
+
 const plain = (name: string, title: string, field: { title: string; rows?: number; description?: string }, extra: any[] = []) =>
   defineType({
     name,
@@ -194,7 +204,9 @@ export const nlLabel = plain('nlLabel', 'Label bar', { title: 'Label', descripti
     type: 'string',
     options: { list: [{ title: 'Whole column', value: '' }, { title: 'As wide as its words', value: 'fit' }], layout: 'radio', direction: 'horizontal' },
   })),
+  weightStyle('Empty is medium.'),
   alignStyle('Where the words (or a short bar) sit. Empty follows the row.'),
+  belowStyle(),
 ]);
 export const nlSubtitle = defineType({
   name: 'nlSubtitle',
@@ -208,6 +220,7 @@ export const nlSubtitle = defineType({
     sizeStyle('size', 'Size (px)', 9, 60, 'Empty keeps the template’s.'),
     weightStyle('Empty is semibold.'),
     alignStyle(),
+    belowStyle(),
   ],
   preview: { select: { title: 'text' }, prepare: ({ title }) => ({ title: title || '(empty)', subtitle: 'Subtitle' }) },
 });
@@ -228,6 +241,7 @@ export const nlHeadline = defineType({
     weightStyle('Empty is black (the heaviest).'),
     lineHeightStyle('Empty is 118. Lower brings the lines closer.'),
     alignStyle(),
+    belowStyle(),
   ],
   preview: { select: { title: 'text' }, prepare: ({ title }) => ({ title: title || '(empty)', subtitle: 'Headline' }) },
 });
@@ -241,6 +255,7 @@ export const nlText = defineType({
     sizeStyle('size', 'Text size (px)', 9, 40, 'The size of Normal paragraphs. Empty keeps the template’s. A size picked on some words in the text wins.'),
     lineHeightStyle(),
     alignStyle(),
+    belowStyle(),
   ],
   preview: {
     select: { body: 'body' },
@@ -262,6 +277,12 @@ const buttonFields = [
     initialValue: 'oval',
   }),
   accent,
+  st(defineField({
+    name: 'colour',
+    title: 'Colour',
+    type: 'string',
+    options: { list: [{ title: 'The template’s', value: '' }, { title: 'Yellow', value: 'highlight' }], layout: 'radio', direction: 'horizontal' },
+  })),
   st(defineField({
     name: 'shape',
     title: 'Shape',
@@ -296,6 +317,7 @@ export const nlButton = defineType({
       options: { list: [{ title: 'Centre', value: 'center' }, { title: 'Left', value: 'left' }, { title: 'Right', value: 'right' }], layout: 'radio', direction: 'horizontal' },
       initialValue: 'center',
     }),
+    belowStyle(),
   ],
   preview: { select: { title: 'label', subtitle: 'url' }, prepare: ({ title, subtitle }) => ({ title: (title || '(no text)').replace(/\n/g, ' '), subtitle: `Button · ${subtitle ?? 'no link'}` }) },
 });
@@ -347,6 +369,7 @@ export const nlImage = defineType({
         ],
       },
     }),
+    belowField,
   ],
   preview: { select: { media: 'image', title: 'image.alt' }, prepare: ({ media, title }) => ({ media, title: title || 'Image', subtitle: 'Image' }) },
 });
@@ -375,7 +398,28 @@ export const nlInfoCard = defineType({
     }),
     defineField({ name: 'filled', title: 'Filled with the second colour (ochre)', type: 'boolean', initialValue: false }),
     defineField({ name: 'note', title: 'Note at the bottom', type: 'string', description: 'In the dotted oval: "free, upon registration".' }),
+    st(defineField({
+      name: 'layout',
+      title: 'Values',
+      type: 'string',
+      description: 'On the right: "Sunday … 11–18:00" on one line, which makes the card much shorter.',
+      options: { list: [{ title: 'Under the name', value: '' }, { title: 'On the right, same line', value: 'side' }], layout: 'radio', direction: 'horizontal' },
+    })),
+    st(defineField({
+      name: 'lines',
+      title: 'Line between the rows',
+      type: 'string',
+      description: 'Only with the values on the right.',
+      options: { list: [{ title: 'No', value: '' }, { title: 'Yes', value: 'between' }], layout: 'radio', direction: 'horizontal' },
+    })),
     sizeStyle('titleSize', 'Title size (px)', 9, 40, 'Empty is 17.'),
+    weightStyle('Empty is medium.', 'titleWeight', 'Title weight'),
+    st(defineField({
+      name: 'titleCase',
+      title: 'Title letters',
+      type: 'string',
+      options: { list: [{ title: 'ALL CAPITALS', value: '' }, { title: 'As typed', value: 'asis' }], layout: 'radio', direction: 'horizontal' },
+    })),
     st(defineField({
       name: 'titleAlign',
       title: 'Title position',
@@ -384,12 +428,17 @@ export const nlInfoCard = defineType({
       options: { list: ALIGNS, layout: 'radio', direction: 'horizontal' },
     })),
     sizeStyle('keySize', 'Name size (px)', 9, 40, 'Empty is 16. A name too long for one line wraps and loses its line.'),
+    weightStyle('Empty is semibold.', 'keyWeight', 'Name weight'),
     sizeStyle('valueSize', 'Value size (px)', 9, 40, 'Empty is 13.'),
     spacingStyle('Compact makes the card shorter, to line up with a photo beside it.'),
+    belowStyle(),
   ],
   fieldsets: STYLE_SET,
   preview: { select: { title: 'title' }, prepare: ({ title }) => ({ title: title || 'Info card', subtitle: 'Info card' }) },
 });
+
+const richLines = (body: any): string[] =>
+  (body ?? []).map((b: any) => (b.children ?? []).map((c: any) => c.text).join('').trim()).filter(Boolean);
 
 export const nlList = defineType({
   name: 'nlList',
@@ -398,6 +447,12 @@ export const nlList = defineType({
   fieldsets: STYLE_SET,
   fields: [
     defineField({ name: 'items', title: 'Lines', type: 'array', of: [{ type: 'string' }] }),
+    defineField({
+      name: 'rich',
+      title: 'Lines with bold or italic words',
+      type: 'nlRichText',
+      description: 'Instead of the lines above, when some words are bold, italic or a link: press Enter for each new line. When this is filled, the lines above are not shown.',
+    }),
     sizeStyle('size', 'Text size (px)', 9, 40, 'Empty keeps the template’s.'),
     st(defineField({
       name: 'lines',
@@ -411,10 +466,75 @@ export const nlList = defineType({
       type: 'string',
       options: { list: [{ title: 'Yes', value: '' }, { title: 'No', value: 'none' }], layout: 'radio', direction: 'horizontal' },
     })),
-    spacingStyle('Room above and below each item.'),
+    st(defineField({
+      name: 'indent',
+      title: 'Second line of a long item',
+      type: 'string',
+      options: { list: [{ title: 'Starts under the arrow', value: '' }, { title: 'Starts under the words', value: 'hang' }], layout: 'radio', direction: 'horizontal' },
+    })),
+    lineHeightStyle('Within an item. Empty is 140.'),
+    st(defineField({
+      name: 'spacing',
+      title: 'Space between lines',
+      type: 'string',
+      description: 'Room above and below each item.',
+      options: { list: [{ title: 'None', value: 'none' }, ...SPACINGS], layout: 'radio', direction: 'horizontal' },
+    })),
     alignStyle(),
+    belowStyle(),
   ],
-  preview: { select: { items: 'items' }, prepare: ({ items }) => ({ title: (items ?? [])[0] ?? '(empty)', subtitle: `List · ${(items ?? []).length} lines` }) },
+  preview: {
+    select: { items: 'items', rich: 'rich' },
+    prepare: ({ items, rich }) => {
+      const all = richLines(rich).length ? richLines(rich) : (items ?? []);
+      return { title: all[0] ?? '(empty)', subtitle: `List · ${all.length} lines` };
+    },
+  },
+});
+
+/** The exhibition pass of the ticketing newsletter: a bar per show, its venue and dates under it. */
+export const nlShows = defineType({
+  name: 'nlShows',
+  title: 'Exhibitions (bar, venue, dates)',
+  type: 'object',
+  fieldsets: STYLE_SET,
+  fields: [
+    defineField({
+      name: 'items',
+      title: 'Exhibitions',
+      type: 'array',
+      of: [
+        defineArrayMember({
+          type: 'object',
+          name: 'nlShow',
+          fields: [
+            defineField({ name: 'name', title: 'Artist', type: 'string', description: 'Upright, before the title: "Émile Desmedt." Leave empty for a title alone.' }),
+            defineField({ name: 'title', title: 'Title', type: 'string', description: 'In italics: "Nevermind".' }),
+            defineField({ name: 'venue', title: 'Venue', type: 'text', rows: 2 }),
+            defineField({ name: 'dates', title: 'Dates', type: 'string', description: 'On the right: "→ 21.03.2027".' }),
+            defineField({ name: 'url', title: 'Link', type: 'url', validation: (rule) => rule.uri({ scheme: ['http', 'https'] }) }),
+          ],
+          preview: {
+            select: { name: 'name', title: 'title', venue: 'venue', dates: 'dates' },
+            prepare: ({ name, title, venue, dates }) => ({ title: [name, title].filter(Boolean).join(' ') || '(empty)', subtitle: [venue, dates].filter(Boolean).join(' · ') }),
+          },
+        }),
+      ],
+    }),
+    st(defineField({
+      name: 'bar',
+      title: 'Bar',
+      type: 'string',
+      options: { list: [{ title: 'Yellow', value: '' }, { title: 'Ochre', value: 'accent' }, { title: 'None', value: 'none' }], layout: 'radio', direction: 'horizontal' },
+    })),
+    sizeStyle('size', 'Text size (px)', 9, 40, 'Empty keeps the template’s.'),
+    spacingStyle('Room around each bar.'),
+    belowStyle(),
+  ],
+  preview: {
+    select: { items: 'items' },
+    prepare: ({ items }) => ({ title: (items ?? []).map((i: any) => i.title || i.name).filter(Boolean).join(', ') || '(empty)', subtitle: `Exhibitions · ${(items ?? []).length}` }),
+  },
 });
 
 export const nlOffer = defineType({
@@ -473,12 +593,12 @@ const picker = (groups: { name: string; title: string; of: string[] }[]) => ({
   },
 });
 
-const ITEM_TYPES = ['nlLabel', 'nlSubtitle', 'nlHeadline', 'nlText', 'nlButton', 'nlImage', 'nlInfoCard', 'nlList', 'nlOffer', 'nlVipCode', 'nlFigures'];
+const ITEM_TYPES = ['nlLabel', 'nlSubtitle', 'nlHeadline', 'nlText', 'nlButton', 'nlImage', 'nlInfoCard', 'nlList', 'nlShows', 'nlOffer', 'nlVipCode', 'nlFigures'];
 
 const words = (body: any[]) => (body ?? []).map((b: any) => (b.children ?? []).map((c: any) => c.text).join('')).join(' ');
 const summary = (col: any) =>
   (col?.items ?? [])
-    .map((i: any) => i.text ?? i.title ?? i.label ?? (i._type === 'nlImage' ? 'image' : i._type === 'nlVipCode' ? 'VIP code' : i._type === 'nlList' ? i.items?.[0] : i._type === 'nlFigures' ? 'key figures' : words(i.body)))
+    .map((i: any) => i.text ?? i.title ?? i.label ?? (i._type === 'nlImage' ? 'image' : i._type === 'nlVipCode' ? 'VIP code' : i._type === 'nlList' ? (richLines(i.rich)[0] ?? i.items?.[0]) : i._type === 'nlShows' ? (i.items?.[0]?.title ?? 'exhibitions') : i._type === 'nlFigures' ? 'key figures' : words(i.body)))
     .filter(Boolean)
     .join(' · ')
     .replace(/\n/g, ' ')
@@ -495,7 +615,7 @@ export const nlColumn = defineType({
       type: 'array',
       of: ITEM_TYPES.map((type) => defineArrayMember({ type })),
       options: picker([
-        { name: 'words', title: 'Words', of: ['nlLabel', 'nlSubtitle', 'nlHeadline', 'nlText', 'nlList'] },
+        { name: 'words', title: 'Words', of: ['nlLabel', 'nlSubtitle', 'nlHeadline', 'nlText', 'nlList', 'nlShows'] },
         { name: 'pictures', title: 'Pictures and buttons', of: ['nlImage', 'nlButton'] },
         { name: 'boxes', title: 'Boxes', of: ['nlInfoCard', 'nlOffer', 'nlFigures', 'nlVipCode'] },
       ]),
@@ -610,6 +730,18 @@ export const nlHeader = defineType({
     styleNumber('titleSize', 'Title size (px)', 16, 100, 'Empty keeps the template’s (40, or 72 for Basel). On a phone a title over 32 shrinks to 32.'),
     { ...choice('titleWeight', 'Title weight', WEIGHTS), description: 'Empty keeps the template’s.' },
     styleNumber('editionSize', 'Second line size (px)', 10, 60, 'Empty is 31.'),
+    choice('editionCase', 'Second line letters', [
+      { title: 'ALL CAPITALS', value: '' },
+      { title: 'As typed', value: 'asis' },
+    ]),
+    { ...defineField({
+      name: 'image',
+      title: 'Picture',
+      type: 'image',
+      description: 'Instead of the colour, about 1320 × 530; its shape gives the band its height. A finished picture with the words drawn in: leave Title and Second line empty, and write the words in its alt text. A background without words: the title goes over it, in black.',
+      fields: [altField],
+    }), group: 'style' },
+    { ...defineField({ name: 'marks', title: 'Logo and dates at the bottom of the picture', type: 'boolean', description: 'In black, for a background without words.' }), group: 'style' },
     choice('fade', 'Band', [
       { title: 'Fading into the page', value: '' },
       { title: 'Flat', value: 'flat' },
@@ -873,6 +1005,7 @@ export const newsletterTypes = [
   nlImage,
   nlInfoCard,
   nlList,
+  nlShows,
   nlOffer,
   nlVipCode,
   nlFigures,
