@@ -1,0 +1,562 @@
+---
+import Base from '../../layouts/Base.astro';
+import HubNav from '../HubNav.astro';
+import PageSections from '../PageSections.astro';
+import SanityImage from '../SanityImage.astro';
+import { type LocaleId } from '../../lib/locales';
+import { useTranslations, type StringKey } from '../../lib/i18n';
+import { getHubPages, getExhibitions, getCityVenues } from '../../lib/queries';
+import { HUBS, hubTabPath, hubAltPaths, pageForTab } from '../../lib/hubs';
+import { CITY_VENUE_KINDS, municipality } from '../../lib/brusselsMunicipalities';
+import { styleAttrs } from '../../lib/textStyle';
+
+/**
+ * Programme → ceramic and the city: the fair's off-programme trail through
+ * Brussels galleries, art centres and artist-run spaces, as Léonie's frames of
+ * 2026-12-18 draw it ("programme — ceramic and the city — CLOSED / OPEN", and
+ * the Spazio Nobile variant with two exhibitions under one venue).
+ *
+ * Top to bottom: the lead at the left and the trail's logo over its dates at
+ * the right; "venues" over a rule, the FILTERS row (search by municipality,
+ * then galleries / institutions / artist-run spaces), and the venues two to a
+ * row as an accordion - the name with its postcode raised, an arrow that turns
+ * over as the row opens. Open, each exhibition shows its address, artist and
+ * title, the hours in bold capitals, the grey "sign up for the vernissage"
+ * button when there is one and the "website" button always, its picture at
+ * the right and its text underneath. Then "about" over a rule, and the page's
+ * own blocks (text in two columns, image + text).
+ *
+ * Venues are `cityVenue` documents (getCityVenues); the lead, the dates and
+ * the "about" blocks are the tab's `page`. No animation in the frames: the
+ * arrow turns as the programme's day rows' does.
+ */
+const { lang } = Astro.props as { lang: LocaleId; tab?: string };
+const tab = 'ceramic-and-the-city';
+const t = useTranslations(lang);
+
+const [pages, venues, exhibitions] = await Promise.all([
+  getHubPages(lang, 'programme'),
+  getCityVenues(lang),
+  // The exhibition pass pill depends on these (HubNav `has`).
+  getExhibitions(lang),
+]);
+const page = pageForTab(pages, tab);
+const hubTab = HUBS.programme.tabs.find((x) => x.slug === tab);
+const tabLabel = page?.tabLabel ?? (hubTab ? t(hubTab.label) : tab);
+
+/** Each venue's municipality, read off its postcode, for the menu and the row. */
+const rows = venues.map((v: any) => ({ ...v, muni: municipality(v.postcode, lang) }));
+/** The menu lists the municipalities that have a venue, A–Z in this language. */
+const municipalities = [...new Map(rows.filter((v) => v.muni).map((v) => [v.muni!.key, v.muni!.name])).entries()]
+  .map(([key, name]) => ({ key, name }))
+  .sort((a, b) => a.name.localeCompare(b.name, lang));
+const kinds = CITY_VENUE_KINDS.map((k) => ({ value: k.value, label: t(k.label as StringKey) }));
+
+/** Text typed with empty lines between paragraphs; lines typed on their own stay lines. */
+const paragraphs = (s: string | null | undefined) =>
+  String(s ?? '')
+    .split(/\r?\n\s*\r?\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+const lines = (s: string | null | undefined) =>
+  String(s ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+const sections = (page?.sections ?? []).filter(Boolean);
+const path = hubTabPath('programme', tab, lang);
+const altPaths = hubAltPaths('programme', tab);
+---
+
+<Base
+  lang={lang}
+  title={page?.seo?.title ?? `${t('nav.programme')} — ${tabLabel}`}
+  description={page?.seo?.description ?? page?.intro}
+  noIndex={page?.seo?.noIndex}
+  image={page?.seo?.ogImage}
+  path={path}
+  altPaths={altPaths}
+  editId={page?._id}
+  editType={page?._type}
+>
+  <HubNav
+    lang={lang}
+    route="programme"
+    active={tab}
+    pages={pages}
+    has={{ 'programme/exhibition-pass': exhibitions.length > 0, 'programme/ceramic-and-the-city': venues.length > 0 }}
+  />
+
+  <div class="content-wrap city">
+    <div class="city-hero">
+      {page?.intro && <p class="intro-large" {...styleAttrs(page.introStyle)}>{page.intro}</p>}
+      <div class="city-mark">
+        <img src="/assets/ceramic-and-the-city.svg" width="528" height="82" alt="ceramic and the city" />
+        {page?.dates && <p class="city-dates">{page.dates}</p>}
+      </div>
+    </div>
+
+    <section class="city-block" aria-labelledby="city-venues">
+      <h2 class="city-title" id="city-venues">{t('city.venues')}</h2>
+
+      {
+        rows.length > 0 ? (
+          <>
+            <div class="filters" id="city-filters">
+              <span>{t('exhibitors.filters')}:</span>
+              {municipalities.length > 1 && (
+                <select data-municipality aria-label={t('city.searchByMunicipality')}>
+                  <option value="">{t('city.searchByMunicipality')} ↓</option>
+                  {municipalities.map((m) => (
+                    <option value={m.key}>{m.name}</option>
+                  ))}
+                </select>
+              )}
+              {kinds.map((k) => (
+                <button type="button" data-kind={k.value} aria-pressed="false">
+                  {k.label}
+                </button>
+              ))}
+            </div>
+
+            <ul class="venues" id="city-venue-list">
+              {rows.map((v: any) => (
+                <li data-municipality={v.muni?.key ?? ''} data-kind={v.kind ?? ''}>
+                  <details>
+                    <summary>
+                      <span class="venue-name">
+                        {v.name}
+                        {v.postcode && <sup>{v.postcode}</sup>}
+                      </span>
+                      <i aria-hidden="true">↓</i>
+                    </summary>
+                    <div class="shows">
+                      {(v.exhibitions ?? []).map((x: any) => (
+                        <article class="show">
+                          <div class="show-head">
+                            <div class="show-facts">
+                              {x.address && <p class="show-address">{x.address}</p>}
+                              {(x.artist || x.title) && (
+                                <h3 class="show-title">
+                                  {x.artist && <span>{x.artist}</span>}
+                                  {x.title && <span>{x.title}</span>}
+                                </h3>
+                              )}
+                              {lines(x.hours).length > 0 && (
+                                <p class="show-hours">
+                                  {lines(x.hours).map((line, k) => (
+                                    <>
+                                      {k > 0 && <br />}
+                                      {line}
+                                    </>
+                                  ))}
+                                </p>
+                              )}
+                              {(x.vernissageUrl || x.website) && (
+                                <p class="show-links">
+                                  {x.vernissageUrl && (
+                                    <a class="pill show-signup" href={x.vernissageUrl} target="_blank" rel="noopener">
+                                      {t('city.vernissage')} <span class="link-arrow">→</span>
+                                    </a>
+                                  )}
+                                  {x.website && (
+                                    <a class="pill" href={x.website} target="_blank" rel="noopener">
+                                      {t('city.website')} ↗
+                                    </a>
+                                  )}
+                                </p>
+                              )}
+                            </div>
+                            {x.image?.asset && (
+                              <div class="show-picture">
+                                <SanityImage
+                                  image={x.image}
+                                  aspect={3 / 2}
+                                  widths={[420, 640, 840]}
+                                  sizes="(max-width: 700px) 100vw, (max-width: 1100px) 45vw, 24vw"
+                                />
+                              </div>
+                            )}
+                          </div>
+                          {paragraphs(x.description).length > 0 && (
+                            <div class="show-text">
+                              {paragraphs(x.description).map((p) => (
+                                <p>{p}</p>
+                              ))}
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+
+            <p class="empty" id="city-no-match" hidden>
+              {t('city.noneMatch')}
+            </p>
+          </>
+        ) : (
+          <p class="empty">{t('city.empty')}</p>
+        )
+      }
+    </section>
+
+    {
+      sections.length > 0 && (
+        <section class="city-block city-about" aria-labelledby="city-about">
+          <h2 class="city-title" id="city-about">{t('city.about')}</h2>
+          <PageSections lang={lang} sections={sections} />
+        </section>
+      )
+    }
+  </div>
+</Base>
+
+<style>
+  /* ------------------------------------------------------------- hero */
+  /* The lead on two thirds, the logo over the dates on the last third. */
+  .city-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+    margin-top: 36px;
+  }
+  .city-hero .intro-large {
+    margin: 0;
+  }
+  .city-mark {
+    grid-column: 2;
+    justify-self: end;
+    width: min(100%, 528px);
+    margin-top: 8px;
+  }
+  .city-mark img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .city-dates {
+    margin: 22px 0 0;
+    font-size: clamp(34px, 3.55vw, 61px);
+    line-height: 1;
+    letter-spacing: -0.04em;
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------- "venues", "about" titles */
+  /* A big regular title under a full-width 2px rule, as "contact" and
+     "team" on about and "programme overview" on VIP. */
+  .city-block {
+    margin-top: 76px;
+  }
+  .city-title {
+    border-top: 2px solid var(--ink);
+    padding-top: 14px;
+    margin: 0;
+    letter-spacing: -0.05em;
+    font-size: clamp(38px, 3.5vw, 60px);
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  /* --------------------------------------------------------- filters */
+  /* The exhibitors list's FILTERS row (ExhibitorsListing.astro), at the
+     frame's sizes: "FILTERS:" in capitals, thin pills, a square menu. */
+  .filters {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+    margin: 26px 0 44px;
+    display: flex;
+  }
+  .filters span {
+    margin-right: 2px;
+    text-transform: uppercase;
+    font-size: 28px;
+    line-height: 1;
+    letter-spacing: -0.05em;
+  }
+  .filters button,
+  .filters select {
+    border: 0.8px solid;
+    border-radius: 999px;
+    padding: 1px 12px 0;
+    font-size: 18px;
+    line-height: 1.5;
+    letter-spacing: -0.02em;
+    text-transform: lowercase;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+    transition:
+      color 0.18s,
+      background-color 0.18s;
+  }
+  .filters select {
+    appearance: none;
+    -webkit-appearance: none;
+    border-radius: 0;
+  }
+  .filters button[aria-pressed='true']::before {
+    content: '×';
+    margin-right: 0.3em;
+  }
+  .filters button[aria-pressed='true'],
+  .filters button:hover,
+  .filters select:hover,
+  .filters select.active {
+    color: #fff;
+    background: #000;
+  }
+
+  /* -------------------------------------------------------- accordion */
+  /* Two venues a row, read across; a row opens to its own height, so an
+     open venue pushes the next row down on both sides, as the frame does. */
+  .venues {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 40px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .venues li[hidden] {
+    display: none;
+  }
+  .venues summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    padding: 22px 0 6px;
+    border-bottom: 2px solid;
+    list-style: none;
+    cursor: pointer;
+  }
+  .venues summary::-webkit-details-marker {
+    display: none;
+  }
+  .venue-name {
+    font-size: var(--name-size);
+    line-height: var(--name-lh);
+    letter-spacing: -0.04em;
+    font-weight: 600;
+  }
+  .venue-name sup {
+    margin-left: 0.04em;
+    font-size: 0.645em;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    vertical-align: 0.62em;
+    line-height: 0;
+  }
+  .venues summary i {
+    flex: none;
+    font-size: var(--name-size);
+    font-style: normal;
+    font-weight: 600;
+    line-height: 1;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .venues details[open] summary i {
+    transform: rotate(180deg);
+  }
+
+  /* ------------------------------------------------------- one show */
+  .shows {
+    display: grid;
+    gap: 36px;
+    padding: 18px 0 40px;
+  }
+  /* Facts on the left half of the column, the picture on the right. */
+  .show-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .show-facts > * {
+    margin: 0;
+  }
+  .show-address {
+    font-size: 18px;
+    line-height: 1.5;
+    letter-spacing: -0.03em;
+  }
+  .show-title {
+    margin-top: 2px;
+    font-size: var(--intro-size);
+    line-height: 1.06;
+    letter-spacing: -0.04em;
+    font-weight: 400;
+  }
+  .show-title span {
+    display: block;
+  }
+  /* "Body — CAPS BOLD" in the frame. */
+  .show-hours {
+    margin-top: 22px !important;
+    font-size: var(--body-size);
+    line-height: var(--body-lh);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0;
+  }
+  .show-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 22px !important;
+  }
+  .show-links .pill {
+    font-size: 18px;
+    padding: 0 12px;
+    line-height: 1.55;
+  }
+  /* The vernissage button is the one filled grey in the frame. */
+  .show-links .show-signup {
+    background: #d9d9d9;
+  }
+  .show-picture :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+  }
+  .show-text {
+    font-size: var(--body-size);
+    line-height: var(--body-lh);
+    letter-spacing: var(--body-ls);
+  }
+  .show-text p {
+    margin: 0;
+  }
+  .show-text p + p {
+    margin-top: var(--body-lh);
+  }
+
+  /* ------------------------------------------------------------ about */
+  .city-about .city-title {
+    margin-bottom: 40px;
+  }
+  /* The about texts are set at the lead's size in the frame, larger than a
+     venue's text. */
+  .city-about :global(.cs-body),
+  .city-about :global(.image-text .body) {
+    font-size: var(--intro-size);
+    line-height: var(--intro-lh);
+    letter-spacing: var(--intro-ls);
+  }
+  /* "a collective sounding board": the frame runs the heading and its rule
+     across the page and sets text and picture half and half under it, where
+     the block elsewhere is picture on eight columns, heading and text on
+     four. Here only: the copy column dissolves so its heading can span. */
+  .city-about :global(.image-text) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 40px;
+  }
+  .city-about :global(.image-text .copy) {
+    display: contents;
+  }
+  .city-about :global(.image-text .panel-title) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .city-about :global(.image-text .shot) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .city-about :global(.image-text:not(.flip) .shot) {
+    grid-column: 1;
+  }
+  .city-about :global(.image-text.flip .body) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .city-about :global(.image-text:not(.flip) .body) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  @media (max-width: 900px) {
+    .city-about :global(.image-text) {
+      grid-template-columns: 1fr;
+    }
+    .city-about :global(.image-text .shot),
+    .city-about :global(.image-text .body) {
+      grid-column: 1 !important;
+      grid-row: auto !important;
+    }
+  }
+
+  .empty {
+    margin-top: 30px;
+    font-size: 24px;
+  }
+
+  @media (max-width: 1100px) {
+    .city-hero {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+    .city-mark {
+      grid-column: 1;
+      justify-self: start;
+      width: min(80%, 528px);
+    }
+  }
+  @media (max-width: 900px) {
+    .venues {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 700px) {
+    .filters span {
+      font-size: 20px;
+    }
+    .show-head {
+      grid-template-columns: 1fr;
+    }
+    .city-dates {
+      white-space: normal;
+    }
+  }
+</style>
+
+<script>
+  // The municipality menu and the kind pills filter the rendered list in
+  // place. A kind is one of three, so the pills behave as a choice of one:
+  // pressing one releases the others, pressing it again shows every kind.
+  const bar = document.getElementById('city-filters');
+  const list = document.getElementById('city-venue-list');
+  const noMatch = document.getElementById('city-no-match');
+  if (bar && list && noMatch) {
+    const menu = bar.querySelector<HTMLSelectElement>('select[data-municipality]');
+    const pills = Array.from(bar.querySelectorAll<HTMLButtonElement>('button[data-kind]'));
+    const rows = Array.from(list.querySelectorAll<HTMLLIElement>(':scope > li'));
+    const apply = () => {
+      const muni = menu?.value ?? '';
+      const kind = pills.find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.kind ?? '';
+      let shown = 0;
+      for (const row of rows) {
+        const match = (!muni || row.dataset.municipality === muni) && (!kind || row.dataset.kind === kind);
+        row.hidden = !match;
+        if (match) shown++;
+      }
+      noMatch.hidden = shown > 0;
+      menu?.classList.toggle('active', !!muni);
+    };
+    for (const pill of pills) {
+      pill.addEventListener('click', () => {
+        const on = pill.getAttribute('aria-pressed') !== 'true';
+        for (const other of pills) other.setAttribute('aria-pressed', 'false');
+        pill.setAttribute('aria-pressed', String(on));
+        apply();
+      });
+    }
+    menu?.addEventListener('change', apply);
+  }
+</script>

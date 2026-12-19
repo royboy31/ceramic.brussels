@@ -103,6 +103,18 @@ export const page = defineType({
       description: 'Stories: the text under "collectors’ voices". Press: the text under "press room". The lead paragraph above is the first heading’s.',
       hidden: pageHides('intro2'),
     }),
+    // Ceramic and the city (programme hub, Léonie's frame of 2026-12-18): the
+    // trail's own dates under its logo, at the right of the lead. The trail
+    // runs longer than the fair (18-24 January against 20-24), so they are
+    // not the edition's.
+    defineField({
+      name: 'dates',
+      title: 'Dates',
+      type: 'localeString',
+      group: 'main',
+      description: 'Under the "ceramic and the city" logo: "18—24 January 2027".',
+      hidden: pageHides('dates'),
+    }),
     defineField({
       name: 'cover',
       title: 'Cover image',

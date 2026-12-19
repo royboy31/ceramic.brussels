@@ -22,6 +22,7 @@ export type PageField =
   | 'order'
   | 'intro'
   | 'intro2'
+  | 'dates'
   | 'cover'
   | 'heroImages'
   | 'sections'
@@ -51,7 +52,9 @@ const HUB_TABS: Record<string, Record<string, PageField[]>> = {
   'press-media': { stories: ['intro', 'intro2'], press: ['intro', 'intro2'], '*': ['intro'] },
   'art-prize': { about: FULL, laureates: ['intro'], awards: ['intro'], jury: ['intro'] },
   // Talks lists events; only La Cambre draws the closing images.
-  programme: { 'la-cambre': FULL, '*': TEXT },
+  // Ceramic and the city: the lead and the trail's dates beside its logo,
+  // the venues (cityVenue documents), then the "about" stack.
+  programme: { 'la-cambre': FULL, 'ceramic-and-the-city': ['intro', 'dates', 'sections'], '*': TEXT },
   // The about tab is the public page; programme lists VIP events under its
   // text; lounge and hotel deal draw their cover as the picture at the top
   // (Vip.astro reads page.cover there, so the field must show); the access
