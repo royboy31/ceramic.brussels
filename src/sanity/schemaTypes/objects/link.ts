@@ -76,6 +76,23 @@ export const link = defineType({
       type: 'url',
       hidden: ({ parent }) => parent?.kind !== 'external',
     }),
+    // A different address per language (Félicie, 2026-12-08: the Dutch
+    // booking page for the Dutch site). Empty, the page uses the one above;
+    // LINK in queries.ts picks by the reading page's language.
+    defineField({
+      name: 'externalFr',
+      title: 'External URL on the French site',
+      type: 'url',
+      description: 'Optional. Leave empty to use the URL above.',
+      hidden: ({ parent }) => parent?.kind !== 'external',
+    }),
+    defineField({
+      name: 'externalNl',
+      title: 'External URL on the Dutch site',
+      type: 'url',
+      description: 'Optional. Leave empty to use the URL above.',
+      hidden: ({ parent }) => parent?.kind !== 'external',
+    }),
   ],
   preview: {
     select: { label: 'label.en', kind: 'kind', path: 'path', route: 'route', anchor: 'anchor', url: 'external' },

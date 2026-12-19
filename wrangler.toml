@@ -34,6 +34,9 @@ PUBLIC_SANITY_DATASET = "production"
 # the pages.dev alias, the site published canonicals pointing at the one host
 # public/_headers tells search engines to ignore.
 PUBLIC_SITE_URL = "https://www.ceramic.brussels"
+# Cloudflare Turnstile on the public forms (src/components/Turnstile.astro);
+# a site key is public. Its secret is the TURNSTILE_SECRET_KEY Pages secret.
+PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAGmGUqHTMWk3kAnp"
 # The preview runtime on production too (2026-09-06): editors use the live
 # Studio's Preview tab and share draft links from the real domain. See the
 # explanation under [env.preview.vars]; production needs the same
@@ -64,6 +67,7 @@ id = "5155f6c4aed24d8f82341a81f96cb005"
 PUBLIC_SANITY_PROJECT_ID = "5hqzhin7"
 PUBLIC_SANITY_DATASET = "production"
 PUBLIC_SITE_URL = "https://dev.ceramic-brussels.pages.dev"
+PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAGmGUqHTMWk3kAnp"
 PUBLIC_SHOW_EDIT_LINKS = "true"
 # The gallery application form on a preview accepts a submission without an
 # email service: the Worker logs it and sends the browser on to the thank-you

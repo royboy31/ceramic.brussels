@@ -54,18 +54,35 @@ const onDay = (day: string) => listed.filter((e: any) => e.startsAt.startsWith(d
 const speakerHref = (s: any) => (s?._type === 'artist' ? artistHref(lang, s) : undefined);
 
 /**
- * The line under the title, "FR / with A, B & C": the languages, then the
+ * The line under the title, "with A, B & C" (the award ceremony keeps the
+ * languages in front, "FR / with …"): the
  * free-text speakers line verbatim (editors write the "with" themselves) or
  * the structured speakers with the translated prefix and links.
  */
 type MetaPart = { text: string } | { prefix: string; people: any[] };
-function metaParts(e: any): MetaPart[] {
+function metaParts(e: any, withLanguages = true): MetaPart[] {
   const parts: MetaPart[] = [];
-  if (e.languages?.length) parts.push({ text: e.languages.join(', ') });
+  if (withLanguages && e.languages?.length) parts.push({ text: e.languages.join(', ') });
   if (e.speakersText) parts.push({ text: e.speakersText });
   else if (e.speakers?.length) parts.push({ prefix: t('programme.speakers'), people: e.speakers });
   return parts;
 }
+/**
+ * The talk's moderator, on its own line under the speakers (Félicie,
+ * 2026-12-03). Editors write the whole line ("Moderated by Pierre Naquin,
+ * Editorial and Publishing Director at AMA."), so it prints as typed; a
+ * name alone gets the translated "moderated by" in front.
+ */
+function moderatorLine(e: any): string {
+  const m = String(e.moderator ?? '').trim();
+  if (!m) return '';
+  return /^(moder|mod[ée]r|gemodereerd)/i.test(m) ? m : `${t('programme.moderatedBy')} ${m}`;
+}
+/**
+ * "FR / Artiste à l'honneur": a programme row puts the languages in front of
+ * the title (Félicie, 2026-12-07) rather than on the speakers line.
+ */
+const langPrefix = (e: any) => (e.languages?.length ? `${e.languages.join(', ')} / ` : '');
 /** Titles are written with line breaks in the Studio; keep them. */
 const lines = (s: string) => String(s ?? '').split(/\r?\n/);
 
@@ -77,6 +94,9 @@ const isPage = tab === 'la-cambre';
 const isPass = tab === 'exhibition-pass';
 /** The award ceremony tab: one column of pictures, one of the ceremony's events. */
 const isAwards = tab === 'awards';
+/** The talks tab: its page's blocks (the photo row) go under the day list
+ * rather than above it (Félicie, 2026-12-08). */
+const sectionsAfterDays = !isPage && !isAwards && !isPass;
 
 /**
  * The design draws a day's award ceremony as one block: "{ award ceremony }",
@@ -140,7 +160,7 @@ const altPaths = hubAltPaths('programme', tab);
       )
     }
 
-    {page && <PageSections lang={lang} sections={page.sections} />}
+    {page && !sectionsAfterDays && <PageSections lang={lang} sections={page.sections} />}
 
     {
       page?.body && (
@@ -254,7 +274,7 @@ const altPaths = hubAltPaths('programme', tab);
               </summary>
               <div class="events">
                 {onDay(day).map((e: any) => {
-                  const parts = metaParts(e);
+                  const parts = metaParts(e, false);
                   const copy = (
                     <div class="copy">
                       <b>{e.kind ? `{ ${kindLabel(e.kind)} }` : ''}</b>
@@ -263,6 +283,7 @@ const altPaths = hubAltPaths('programme', tab);
                         {lines(e.title).map((line, k) => (
                           <>
                             {k > 0 && <br />}
+                            {k === 0 && langPrefix(e)}
                             {line}
                           </>
                         ))}
@@ -289,6 +310,7 @@ const altPaths = hubAltPaths('programme', tab);
                           ))}
                         </p>
                       )}
+                      {moderatorLine(e) && <p class="moderator">{moderatorLine(e)}</p>}
                     </div>
                   );
                   // The event's picture and its further pictures (#9) - the
@@ -322,6 +344,12 @@ const altPaths = hubAltPaths('programme', tab);
         </div>
       )
     }
+
+    {page && sectionsAfterDays && (
+      <div class="after-days">
+        <PageSections lang={lang} sections={page.sections} />
+      </div>
+    )}
 
     {
       isPass && exhibitions.length > 0 && (
@@ -512,6 +540,10 @@ const altPaths = hubAltPaths('programme', tab);
   .days details {
     border-top: 2px solid;
   }
+  /* The talks page's photo row, under the day list. */
+  .after-days {
+    margin-top: 80px;
+  }
   .days summary {
     cursor: pointer;
     letter-spacing: -0.04em;
@@ -604,6 +636,11 @@ const altPaths = hubAltPaths('programme', tab);
     margin-top: 16px;
     font-size: var(--body-size);
     line-height: var(--body-lh);
+  }
+  /* The moderator line sits under the speakers line as its follow-on, not
+     as a new paragraph (Félicie, 2026-12-03). */
+  .events p.moderator {
+    margin-top: 6px;
   }
   /* ---------------------------------------------------- exhibition pass */
   /**

@@ -49,8 +49,11 @@ export const programmeEvent = defineType({
       type: 'string',
       options: { list: [...EVENT_VENUES], layout: 'radio' },
       initialValue: 'off-site',
-      description: 'The VIP programme tab filters its events on this.',
-      hidden: ({ document }) => document?.section !== 'vip',
+      description: 'No longer shown: the VIP programme is one list by day.',
+      // Félicie, 2026-12-02: the VIP programme lost its on-site / off-site
+      // headings and is one list by day, so nothing reads this any more.
+      // Hidden, not removed: the events keep the value they were given.
+      hidden: true,
     }),
     defineField({
       name: 'startsAt',
@@ -69,6 +72,29 @@ export const programmeEvent = defineType({
       type: 'localeString',
       description:
         'Shown instead of the time when the event repeats: "everyday — 11:00 / 16:00". Leave empty for a normal, dated event.',
+    }),
+    // The museum or venue a VIP event belongs to (Félicie, 2026-12-03): the
+    // VIP programme sets each day out under a big ruled heading and, inside
+    // it, one heading per venue in the order of its first event. Events
+    // without one come first, under no venue heading.
+    defineField({
+      name: 'place',
+      title: 'Venue',
+      type: 'localeString',
+      description:
+        'The museum or venue, as the heading the event is listed under on the VIP programme: "MAD Brussels", "Tour & Taxis". Events of one day with the same venue are listed together.',
+      hidden: ({ document }) => document?.section !== 'vip',
+    }),
+    // Where a VIP event takes place (Félicie, 2026-12-02): printed under its
+    // time on the VIP programme, which is one list by day and no longer says
+    // on-site or off-site. Localised because a city reads Brussels /
+    // Bruxelles / Brussel; the English is enough, it falls back.
+    defineField({
+      name: 'address',
+      title: 'Address',
+      type: 'localeText',
+      description: 'Where the event takes place, as it should read: "MAD Brussels, Place du Nouveau Marché aux Grains 10, 1000 Brussels". A new line stays a new line.',
+      hidden: ({ document }) => document?.section !== 'vip',
     }),
     // Ends, location, moderator, description and "upon invitation" are kept for
     // the imported data but hidden: the design's programme row has no place for
@@ -121,12 +147,16 @@ export const programmeEvent = defineType({
         'As displayed: "with Christine Germain-Donnat (French Ministry of Culture), Bertrand Mazeirat (Musée Ariana, CH)…"',
     }),
     // Shown again (BACKEND-REQUEST #37): the previous editions' focus tab
-    // prints SPEAKERS and MODERATOR under each talk, as the frame draws it.
+    // prints SPEAKERS and MODERATOR under each talk, as the frame draws it;
+    // since 2026-12-03 (Félicie) the talks tab prints it too.
     defineField({
       name: 'moderator',
       title: 'Moderator',
-      type: 'string',
-      description: 'Shown under the speakers on a previous edition\'s country focus tab.',
+      // Localised since 2026-12-07 (Félicie: "does not allow translation");
+      // scripts/moderator-localise.mjs moved the old strings into `en`.
+      type: 'localeString',
+      description:
+        'Shown under the speakers, on the talks tab and on a previous edition\'s country focus tab. Write it as it should read on the talks tab: "Moderated by Pierre Naquin, …"; a name alone gets "moderated by" in front.',
     }),
     // Shown for VIP events, whose row in the design carries a paragraph, and
     // for country focus talks, which print it on a previous edition's focus
@@ -166,6 +196,15 @@ export const programmeEvent = defineType({
       title: 'Link',
       type: 'link',
       description: 'The pill that ends the row: "book your visit", "discover Puilaetco". Left empty, no pill is drawn.',
+    }),
+    // Félicie, 2026-12-08: a discovery tour books in English and in Dutch.
+    defineField({
+      name: 'moreLinks',
+      title: 'More links',
+      type: 'array',
+      of: [defineArrayMember({ type: 'link' })],
+      description: 'Extra pills after the Link, in this order. Shown on the VIP programme.',
+      hidden: ({ document }) => document?.section !== 'vip',
     }),
     defineField({
       name: 'invitationOnly',

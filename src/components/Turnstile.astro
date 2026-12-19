@@ -1,0 +1,42 @@
+---
+/**
+ * Cloudflare Turnstile inside a public form (Tiphaine, 2026-12-08: bot
+ * requests; Roy: Turnstile, not a captcha). The widget "ceramic.brussels
+ * forms" is invisible: it puts a token into the form as
+ * `cf-turnstile-response`, which the form's script sends with the other
+ * fields and src/server/turnstile.ts checks. Strictly necessary for the form
+ * to work, so it needs no cookie consent. Renders nothing without the site
+ * key, and never in a preview render's absence of one.
+ */
+interface Props {
+  lang?: string;
+}
+const { lang = 'en' } = Astro.props;
+const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
+---
+
+{
+  siteKey && (
+    <div class="cf-turnstile" data-sitekey={siteKey} data-language={lang} data-appearance="interaction-only" />
+  )
+}
+
+<script>
+  // Cloudflare's script once per page, however many forms carry a widget;
+  // it renders every .cf-turnstile it finds.
+  if (document.querySelector('.cf-turnstile') && !document.querySelector('script[data-turnstile]')) {
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+    s.async = true;
+    s.defer = true;
+    s.dataset.turnstile = '';
+    document.head.append(s);
+  }
+</script>
+
+<style>
+  /* Invisible: no box of its own; if Cloudflare ever asks, it shows here. */
+  .cf-turnstile:empty {
+    display: none;
+  }
+</style>

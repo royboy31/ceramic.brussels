@@ -3,6 +3,7 @@ import { sanityClient } from 'sanity:client';
 import { DEFAULT_LOCALE, LOCALE_IDS, type LocaleId } from '../../lib/locales';
 import { localePath } from '../../lib/i18n';
 import { brevoKey, fill, mailDryRun, paragraphs, rowsHtml, sendMail, senderFor } from '../mail';
+import { humanCheck } from '../turnstile';
 
 /**
  * POST /api/apply - the gallery application form (ApplicationForm.astro).
@@ -169,6 +170,11 @@ export const POST: APIRoute = async ({ request }) => {
   const body = await readBody(request);
   // The hidden field only a bot fills in: say yes, send nothing.
   if (clean(body.website, 10)) return wantsJson ? json(200, { ok: true }) : page(200, 'Thank you', 'Your request has been received.');
+
+  // Cloudflare Turnstile (src/server/turnstile.ts): no valid token, no request.
+  if (!(await humanCheck(request, body, 'apply'))) {
+    return answer(400, 'check', 'Please try again', 'We could not confirm the request came from a person. Please reload the page and try again.');
+  }
 
   const lang = (LOCALE_IDS as string[]).includes(body.lang) ? (body.lang as LocaleId) : DEFAULT_LOCALE;
   const submission: Submission = {

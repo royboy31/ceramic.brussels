@@ -159,14 +159,18 @@ export function imageUrl(image: Any | undefined, width: number, o: RenderOptions
   return `${base}?${params.toString().replace(/%2C/g, ',')}`;
 }
 
-function img(image: Any | undefined, width: number, o: Theme, opts: RenderOptions, link?: string, aspect?: number): string {
+function img(image: Any | undefined, width: number, o: Theme, opts: RenderOptions, link?: string, aspect?: number, fluid = true): string {
   const src = imageUrl(image, width, opts, aspect);
   const alt = esc(image?.alt ?? '');
   if (!src) {
     if (!opts.placeholders) return '';
     return `<div style="box-sizing:border-box;width:100%;max-width:${width}px;padding:44px 16px;background-color:#c9c9c9;color:#333333;font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:140%;text-align:center;">Choose a picture${alt ? `<br>${alt}` : ''}</div>`;
   }
-  const tag = `<img class="img-fluid" src="${esc(src)}" width="${width}" alt="${alt}" style="width:100%;max-width:${width}px;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:${o.text};">`;
+  // Fluid: the column's width, and the whole width on a phone. Otherwise a
+  // set width (a part of the column, a logo), never wider than the screen.
+  const tag = fluid
+    ? `<img class="img-fluid" src="${esc(src)}" width="${width}" alt="${alt}" style="width:100%;max-width:${width}px;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:${o.text};">`
+    : `<img src="${esc(src)}" width="${width}" alt="${alt}" style="width:${width}px;max-width:100%;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:${o.text};">`;
   const href = safeUrl(link);
   return href ? `<a href="${esc(href)}">${tag}</a>` : tag;
 }
@@ -212,8 +216,7 @@ export function richText(blocks: Any[] | undefined, t: Theme, pic?: { o: RenderO
         continue;
       }
       flush();
-      const style = block.style === 'big' ? ' class="big"' : block.style === 'small' ? ' class="small"' : block.style === 'italic' ? ' style="font-style:italic;"' : '';
-      out.push(`<p${style}>${branded(html || '&nbsp;', spec, drawn.o, href)}</p>`);
+      out.push(`<p${paragraphStyle(block.style, t)}>${branded(html || '&nbsp;', spec, drawn.o, href)}</p>`);
       continue;
     }
     if (block.listItem) {
@@ -222,12 +225,22 @@ export function richText(blocks: Any[] | undefined, t: Theme, pic?: { o: RenderO
       continue;
     }
     flush();
-    const style =
-      block.style === 'big' ? ' class="big"' : block.style === 'small' ? ' class="small"' : block.style === 'italic' ? ' style="font-style:italic;"' : '';
-    out.push(`<p${style}>${html || '&nbsp;'}</p>`);
+    out.push(`<p${paragraphStyle(block.style, t)}>${html || '&nbsp;'}</p>`);
   }
   flush();
   return out.join('\n');
+}
+
+/** Large and Small as a share of the text size, when a text block sets its own. */
+const bigOf = (t: Theme) => (t.sized ? Math.round(t.textSize * 1.25) : 18);
+const smallOf = (t: Theme) => (t.sized ? Math.round(t.textSize * 0.75) : 12);
+
+/** A paragraph's look: the stylesheet's classes, or - in a sized block - its own sizes. */
+function paragraphStyle(style: string | undefined, t: Theme): string {
+  if (style === 'italic') return ' style="font-style:italic;"';
+  if (style !== 'big' && style !== 'small') return '';
+  if (!t.sized) return ` class="${style}"`;
+  return ` style="font-size:${style === 'big' ? bigOf(t) : smallOf(t)}px;${style === 'big' ? `line-height:${t.textLineHeight};` : ''}"`;
 }
 
 const percent = (lh: string, size: number) => (/%$/.test(lh) ? (size * parseFloat(lh)) / 100 : Number(lh) > 0 ? size * Number(lh) : size * 1.4);
@@ -237,9 +250,9 @@ const percent = (lh: string, size: number) => (/%$/.test(lh) ? (size * parseFloa
  * it cannot be one picture: links to two places (a picture is one link).
  */
 function paragraph(block: Any, defs: Any[], t: Theme, ink: string, width: number): [Omit<TextSpec, 'key'>, string | null] | null {
-  const base = block.style === 'big' ? 18 : block.style === 'small' ? 12 : t.textSize;
-  // .small keeps the text's line height (a percentage inherits as pixels); .big has its own.
-  const lineHeight = block.style === 'big' ? 18 * 1.4 : percent(t.textLineHeight, t.textSize);
+  const base = block.style === 'big' ? bigOf(t) : block.style === 'small' ? smallOf(t) : t.textSize;
+  // .small keeps the text's line height (a percentage inherits as pixels); .big has its own, unless the block is sized.
+  const lineHeight = block.style === 'big' ? (t.sized ? percent(t.textLineHeight, bigOf(t)) : 18 * 1.4) : percent(t.textLineHeight, t.textSize);
   const hrefs = new Set<string>();
   const runs: TextRun[] = (block.children ?? []).map((span: Any) => {
     const run: TextRun = { text: String(span.text ?? '') };
@@ -276,7 +289,7 @@ function paragraph(block: Any, defs: Any[], t: Theme, ink: string, width: number
       italic: block.style === 'italic' || undefined,
       dropcap: block.style === 'dropcap' || undefined,
       bullet: block.listItem ? true : undefined,
-      align: t.centre ? 'center' : 'left',
+      align: t.align ?? (t.centre ? 'center' : 'left'),
     }),
     [...hrefs][0] ?? null,
   ];
@@ -388,6 +401,48 @@ function ts(text: unknown, size: number, weight: number, color: string, bg: stri
 /** The colour behind an item: its row's band, else the sheet. */
 const ground = (t: Theme) => t.ground || t.sheet;
 
+/* ------------------------------------------------- the Style fields */
+
+/*
+ * Félicie, 2026-12-15: exact sizes, weights, alignment, spacing, button
+ * shapes and widths, set on each item's Style group. Every one is optional;
+ * empty, an item is drawn exactly as before.
+ */
+type Align = 'left' | 'center' | 'right';
+const ALIGNS: string[] = ['left', 'center', 'right'];
+/** An item's own alignment, else its row's. */
+const alignOf = (it: Any, t: Theme): Align => (ALIGNS.includes(it?.align) ? it.align : (t.align ?? (t.centre ? 'center' : 'left')));
+/** A number typed in a Style field, or undefined when empty or out of range. */
+function num(v: unknown, min: number, max: number): number | undefined {
+  if (v === '' || v == null) return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
+}
+/** The weights the newsletter loads Noi Grotesk in. */
+const weightOf = (v: unknown, fallback: number) => ([400, 500, 600, 900].includes(Number(v)) ? Number(v) : fallback);
+/** Compact, normal or airy: the item's vertical padding scaled. */
+const spaced = (s: unknown, px: number) => Math.round(px * (s === 'none' ? 0 : s === 'compact' ? 0.45 : s === 'airy' ? 1.6 : 1));
+/** An item's padding with its own "Space below", when it sets one. */
+const padded = (it: Any, pad: string) => {
+  const below = num(it?.below, 0, 80);
+  return below === undefined ? pad : pad.replace(/\S+$/, `${below}px`);
+};
+
+/**
+ * Words on the left, hours or dates on the right, on one line (her ticketing
+ * design: the info cards, the exhibition pass). The right side stays on one
+ * line when it takes at most 60% of the width; the left side wraps. Hours
+ * and dates run about 0.46 of their size a character in Noi Grotesk.
+ */
+function sideBySide(left: (w: number) => string, right: string, size: number, width: number, t: Theme, draw: (w: number) => string, leftType: string): string {
+  const longest = Math.max(0, ...right.split(/\r?\n/).map((l) => l.trim().length));
+  const table = (cells: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${cells}</tr></table>`;
+  if (!longest) return table(`<td align="left" valign="top" style="text-align:left;${leftType}">${left(width)}</td>`);
+  const wanted = Math.ceil(longest * size * 0.5) + 4;
+  const room = Math.min(wanted, Math.floor(width * 0.6));
+  return table(`<td align="left" valign="top" style="text-align:left;padding-right:8px;${leftType}">${left(width - room - 8)}</td><td align="right" valign="top" width="${room}" style="width:${room}px;text-align:right;${wanted <= room ? 'white-space:nowrap;' : ''}font-family:${FONT};font-size:${size}px;line-height:118%;color:${t.text};">${draw(room)}</td>`);
+}
+
 /* ------------------------------------------------------------- items */
 
 /** The small logo beside a button, and alone when no button is above it. */
@@ -405,73 +460,179 @@ function smallImage(it: Any, t: Theme, o: RenderOptions): string {
 function buttonAndImage(b: Any, pic: Any, t: Theme, o: RenderOptions): string {
   const small = smallImage(pic, t, o);
   if (!small) return item(b, 0, t, o);
-  return `<tr><td class="col-pad" style="padding:4px ${PAD}px 20px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" align="left">${button(b, t, o, 'left')}</td><td valign="middle" align="right" width="${SMALL}" style="width:${SMALL}px;">${small}</td></tr></table></td></tr>`;
+  return `<tr><td class="col-pad" style="padding:${padded(b, `4px ${PAD}px 20px`)};"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" align="left">${button(b, t, o, 'left')}</td><td valign="middle" align="right" width="${SMALL}" style="width:${SMALL}px;">${small}</td></tr></table></td></tr>`;
+}
+
+/** A list's styled lines (bold, italic, links): its paragraphs with words in them, or undefined when there are none. */
+function filled(blocks: unknown): Any[] | undefined {
+  const used = (Array.isArray(blocks) ? blocks : []).filter((b: Any) => b?._type === 'block' && (b.children ?? []).some((c: Any) => String(c.text ?? '').trim()));
+  return used.length ? used : undefined;
+}
+
+/** One styled line of a list: a paragraph without paragraph styles, behind its arrow. */
+function styledLine(source: Any, lead: string, t: Theme, width: number, o: RenderOptions): string {
+  const block: Any = { ...source, style: 'normal', listItem: undefined, children: [...(lead ? [{ _type: 'span', text: lead, marks: [] }] : []), ...(source.children ?? [])] };
+  const defs: Any[] = block.markDefs ?? [];
+  const html = block.children.map((span: Any) => (span.marks ?? []).reduce((h: string, mark: string) => applyMark(h, mark, defs, t), lines(span.text))).join('');
+  const drawn = o.asPictures && paragraph(block, defs, t, t.text, width);
+  return drawn ? branded(html, drawn[0], o, drawn[1]) : html;
 }
 
 /** What goes inside a column, at `width` px of content. */
 function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
-  const cell = (inner: string, pad = `0 ${PAD}px 14px`, extra = '') =>
-    `<tr><td class="col-pad"${extra || (t.centre ? ' align="center"' : '')} style="padding:${pad};${t.centre ? 'text-align:center;' : ''}">${inner}</td></tr>`;
+  const cell = (inner: string, pad = `0 ${PAD}px 14px`, a: Align = alignOf({}, t)) =>
+    `<tr><td class="col-pad"${a !== 'left' ? ` align="${a}"` : ''} style="padding:${padded(it, pad)};${a !== 'left' ? `text-align:${a};` : ''}">${inner}</td></tr>`;
   switch (it?._type) {
     case 'nlLabel': {
       const bg = it.accent ? t.accent : t.labelBg;
       const ink = it.accent ? '#000000' : t.labelText;
+      const size = num(it.size, 9, 48) ?? t.labelSize;
+      const weight = weightOf(it.weight, 500);
+      const a = alignOf(it, t);
       const words = branded(
         lines(it.text),
-        { text: String(it.text ?? '').toUpperCase(), size: t.labelSize, weight: 500, color: ink, bg, lineHeight: Math.round(t.labelSize * 1.2), maxWidth: width - 10, align: t.centre ? 'center' : 'left', spacing: 0.2 },
+        { text: String(it.text ?? '').toUpperCase(), size, weight, color: ink, bg, lineHeight: Math.round(size * 1.2), maxWidth: width - 10, align: a, spacing: 0.2 },
         o,
       );
+      // "As wide as its words": a short bar, placed by the alignment.
+      const table =
+        it.fit === 'fit'
+          ? `<table role="presentation"${a !== 'left' ? ` align="${a}"` : ''} cellpadding="0" cellspacing="0" border="0">`
+          : '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">';
       return cell(
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="label" style="background-color:${bg};color:${ink};font-family:${FONT};font-size:${t.labelSize}px;font-weight:500;padding:3px 5px 2px;text-transform:uppercase;letter-spacing:0.2px;line-height:120%;">${words}</td></tr></table>`,
+        `${table}<tr><td class="label" style="background-color:${bg};color:${ink};font-family:${FONT};font-size:${size}px;font-weight:${weight};padding:3px 5px 2px;${a !== 'left' ? `text-align:${a};` : ''}text-transform:uppercase;letter-spacing:0.2px;line-height:120%;">${words}</td></tr></table>`,
         `8px ${PAD}px 12px`,
+        a,
       );
     }
     case 'nlSubtitle': {
+      const size = num(it.size, 9, 60) ?? t.subtitleSize;
+      const weight = weightOf(it.weight, 600);
+      const a = alignOf(it, t);
       const dot = it.dot === false ? '' : ' \u25CF';
       const words = branded(
         `${lines(it.text)}${it.dot === false ? '' : ' &#9679;'}`,
-        ts(`${it.text ?? ''}${dot}`, t.subtitleSize, 600, t.subtitle, ground(t), t.subtitleSize * 1.2, width, { italic: !it.upright, align: t.centre ? 'center' : 'left' }),
+        ts(`${it.text ?? ''}${dot}`, size, weight, t.subtitle, ground(t), size * 1.2, width, { italic: !it.upright, align: a }),
         o,
       );
       return cell(
-        `<div class="subtitle" style="color:${t.subtitle};font-family:${FONT};font-size:${t.subtitleSize}px;font-weight:600;font-style:${it.upright ? 'normal' : 'italic'};line-height:120%;">${words}</div>`,
+        `<div class="subtitle" style="color:${t.subtitle};font-family:${FONT};font-size:${size}px;font-weight:${weight};font-style:${it.upright ? 'normal' : 'italic'};line-height:120%;">${words}</div>`,
         `2px ${PAD}px 10px`,
+        a,
       );
     }
     case 'nlHeadline': {
-      const size = Number(it.size ?? t.headlineSize);
+      const size = num(it.size, 10, 90) ?? Number(t.headlineSize);
+      const weight = weightOf(it.weight, 900);
+      const lh = num(it.lineHeight, 90, 250) ?? 118;
+      const a = alignOf(it, t);
+      // On a phone a headline over 22 px comes down to 22 (.headline); a smaller one keeps its size.
+      const shrinks = size > 22;
       const words = branded(
         lines(it.text),
-        { text: String(it.text ?? ''), size, weight: 900, color: t.headline, bg: ground(t), lineHeight: Math.round(size * 1.18), maxWidth: width, align: t.centre ? 'center' : 'left', spacing: 0 },
+        { text: String(it.text ?? ''), size, weight, color: t.headline, bg: ground(t), lineHeight: Math.round((size * lh) / 100), maxWidth: width, align: a, spacing: 0 },
         o,
         null,
         false,
-        { size: 22, lineHeight: 26 }, // .headline on a phone
+        shrinks ? { size: 22, lineHeight: Math.round((22 * lh) / 100) } : undefined,
       );
-      return cell(`<div class="headline" style="color:${t.headline};font-family:${FONT};font-size:${size}px;font-weight:900;line-height:118%;">${words}</div>`, `20px ${PAD}px 16px`);
+      return cell(
+        `<div${shrinks ? ' class="headline"' : ''} style="color:${t.headline};font-family:${FONT};font-size:${size}px;font-weight:${weight};line-height:${lh}%;">${words}</div>`,
+        `20px ${PAD}px 16px`,
+        a,
+      );
     }
-    case 'nlText':
-      return cell(`<div class="text" style="color:${t.text};font-family:${FONT};font-size:${t.textSize}px;line-height:${t.textLineHeight};">${richText(it.body, t, { o, width, ink: t.text })}</div>`);
+    case 'nlText': {
+      const size = num(it.size, 9, 40);
+      const lh = num(it.lineHeight, 90, 250);
+      const a = alignOf(it, t);
+      const tt: Theme = { ...t, ...(size ? { textSize: size, sized: true } : {}), ...(lh ? { textLineHeight: `${lh}%` } : {}), align: a };
+      return cell(
+        `<div class="text" style="color:${tt.text};font-family:${FONT};font-size:${tt.textSize}px;line-height:${tt.textLineHeight};">${richText(it.body, tt, { o, width, ink: tt.text })}</div>`,
+        undefined,
+        a,
+      );
+    }
     case 'nlImage': {
       const small = it.width === 'small';
-      const tag = small ? smallImage(it, t, o) : img(it.image, width, t, o, it.url, it.aspect ? Number(it.aspect) : undefined);
+      const pct = small ? undefined : num(it.width, 10, 99);
+      const a = alignOf(it, t);
+      const aspect = it.aspect ? Number(it.aspect) : undefined;
+      const tag = small ? smallImage(it, t, o) : img(it.image, pct ? Math.round((width * pct) / 100) : width, t, o, it.url, aspect, !pct);
       const credit = it.image?.credit ? `<div style="padding-top:4px;font-family:${FONT};font-size:10px;color:${t.text};opacity:0.75;">${esc(it.image.credit)}</div>` : '';
-      return tag ? cell(tag + credit, `8px ${PAD}px 18px`) : '';
+      if (!tag) return '';
+      // A picture narrower than its column sits where the alignment puts it.
+      const placed = small || pct ? `<table role="presentation"${a !== 'left' ? ` align="${a}"` : ''} cellpadding="0" cellspacing="0" border="0"><tr><td>${tag}${credit}</td></tr></table>` : tag + credit;
+      return cell(placed, `8px ${PAD}px 18px`, a);
     }
-    case 'nlButton':
-      return cell(button(it, t, o, it.align), `4px ${PAD}px 20px`, ` align="${it.align === 'left' ? 'left' : 'center'}"`);
+    case 'nlButton': {
+      const a: Align = it.align === 'left' || it.align === 'right' ? it.align : 'center';
+      return cell(button(it, t, o, a), `4px ${PAD}px 20px`, a);
+    }
     case 'nlInfoCard':
       return cell(infoCard(it, t, o, width), `8px ${PAD}px 20px`);
-    case 'nlList':
+    case 'nlList': {
+      const size = num(it.size, 9, 40) ?? t.textSize;
+      const lh = num(it.lineHeight, 90, 250) ?? 140;
+      const ruled = it.lines !== 'none';
+      const arrow = it.arrow !== 'none';
+      const a = alignOf(it, t);
+      const pv = spaced(it.spacing, 7);
+      // "Under the words": the arrow in a cell of its own, so a second line
+      // starts under the first word (left-aligned lists only).
+      const hang = it.indent === 'hang' && arrow && a === 'left' ? Math.round(size * 1.3) : 0;
+      const lead = arrow && !hang;
+      const look = { ...t, textSize: size, textLineHeight: `${lh}%`, sized: true, align: a };
+      const plainLine = (li: string) =>
+        branded(`${lead ? '&#8600; ' : ''}${esc(li)}`, ts(`${lead ? '\u2198 ' : ''}${li ?? ''}`, size, 400, t.text, ground(t), size * (lh / 100), width - hang, { align: a }), o);
+      const entries: string[] = filled(it.rich) ? filled(it.rich)!.map((b) => styledLine(b, lead ? '\u2198 ' : '', look, width - hang, o)) : (it.items ?? []).map(plainLine);
       return cell(
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${(it.items ?? [])
-          .map(
-            (li: string, i: number, all: string[]) =>
-              `<tr><td style="border-top:1px solid ${t.line};${i === all.length - 1 ? `border-bottom:1px solid ${t.line};` : ''}padding:7px 0;font-family:${FONT};font-size:${t.textSize}px;line-height:140%;color:${t.text};">${branded(`&#8600; ${esc(li)}`, ts(`\u2198 ${li ?? ''}`, t.textSize, 400, t.text, ground(t), t.textSize * 1.4, width), o)}</td></tr>`,
-          )
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${entries
+          .map((words, i, all) => {
+            const rules = ruled ? `border-top:1px solid ${t.line};${i === all.length - 1 ? `border-bottom:1px solid ${t.line};` : ''}` : '';
+            const type = `font-family:${FONT};font-size:${size}px;line-height:${lh}%;color:${t.text};`;
+            const mark = hang ? `<td valign="top" width="${hang}" style="width:${hang}px;${rules}padding:${pv}px 0;${type}">${branded('&#8600;', ts('\u2198', size, 400, t.text, ground(t), size * (lh / 100), hang), o, null, true)}</td>` : '';
+            return `<tr>${mark}<td style="${rules}padding:${pv}px 0;${a !== 'left' ? `text-align:${a};` : ''}${type}">${words}</td></tr>`;
+          })
           .join('')}</table>`,
         `0 ${PAD}px 20px`,
+        a,
       );
+    }
+    case 'nlShows': {
+      // The exhibition pass: a bar with the show, under it the venue and its dates.
+      const size = num(it.size, 9, 40) ?? t.textSize;
+      const bar = it.bar === 'none' ? '' : it.bar === 'accent' ? t.accent : t.highlight;
+      const ink = bar ? '#000000' : t.text;
+      const behind = bar || ground(t);
+      const gap = spaced(it.spacing, 6);
+      const type = `font-family:${FONT};font-size:${size}px;line-height:118%;`;
+      const rows = (it.items ?? []).map((show: Any, i: number) => {
+        const href = safeUrl(show.url);
+        const name = String(show.name ?? '').trim();
+        const title = String(show.title ?? '').trim();
+        const between = name && title ? ' ' : '';
+        const link = (html: string, color: string) => (href ? `<a href="${esc(href)}" style="color:${color};text-decoration:none;">${html}</a>` : html);
+        const runs: TextRun[] = [...(name ? [{ text: name + between }] : []), ...(title ? [{ text: title, italic: true }] : [])];
+        const heading = runs.length
+          ? `<tr><td align="left" style="${bar ? `background-color:${bar};` : ''}text-align:left;padding:${bar ? '1px 3px' : '0'};${type}font-weight:600;color:${ink};">${branded(link(`${esc(name)}${between}${title ? `<em>${esc(title)}</em>` : ''}`, ink), ts(name + between + title, size, 600, ink, behind, size * 1.18, width - (bar ? 6 : 0), { runs }), o, href)}</td></tr>`
+          : '';
+        const venue = String(show.venue ?? '');
+        const dates = String(show.dates ?? '');
+        const where =
+          venue || dates
+            ? `<tr><td>${sideBySide(
+                (w) => branded(link(lines(venue), t.text), ts(venue, size, 400, t.text, ground(t), size * 1.18, w), o, href),
+                dates, size, width, t,
+                (w) => branded(lines(dates), ts(dates, size, 400, t.text, ground(t), size * 1.18, w, { align: 'right' }), o, null, true),
+                `${type}color:${t.text};`,
+              )}</td></tr>`
+            : '';
+        const space = (h: number) => (h ? `<tr><td style="height:${h}px;font-size:0;line-height:${h}px;">&nbsp;</td></tr>` : '');
+        return `${i ? space(gap) : ''}${heading}${heading && where ? space(gap) : ''}${where}`;
+      });
+      return cell(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.join('')}</table>`, `0 ${PAD}px 20px`, 'left');
+    }
     case 'nlOffer':
       return cell(
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:${it.accent ? `3px dotted ${t.accent}` : `2px dotted ${t.line}`};">
@@ -487,7 +648,7 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
         `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td style="background-color:${t.labelBg};color:${t.labelText};padding:2px 4px 1px;font-family:${FONT};font-size:19px;font-weight:600;">${branded(lines(it.label || 'Your VIP code:'), ts(it.label || 'Your VIP code:', 19, 600, t.labelText, t.labelBg, 23, width - 8), o)}</td></tr></table>
          <div style="padding-top:7px;font-family:${FONT};font-size:15px;font-weight:600;letter-spacing:1px;color:${t.text};">*|VIPCODE|*</div>`,
         `20px ${PAD}px 20px`,
-        ' align="center"',
+        'center',
       );
     case 'nlFigures':
       return cell(
@@ -504,23 +665,38 @@ function item(it: Any, width: number, t: Theme, o: RenderOptions): string {
   }
 }
 
-/** The oval (or outlined) button; Outlook draws the oval as a rectangle. */
-function button(b: Any, t: Theme, o: RenderOptions, align = 'center'): string {
+/**
+ * The button: filled or outlined, in the shape its Style picks (an oval and
+ * slightly rounded corners when none is picked). Outlook on Windows ignores
+ * border-radius, so there every shape is a rectangle.
+ */
+function button(b: Any, t: Theme, o: RenderOptions, align: Align = 'center'): string {
   const href = safeUrl(b.url) ?? '#';
   const outline = b.style === 'outline';
+  const size = num(b.size, 10, 30) ?? 15;
+  const radius =
+    b.shape === 'pill' ? '999px'
+    : b.shape === 'square' ? '0'
+    : b.shape === 'rounded' ? `${num(b.radius, 0, 60) ?? 8}px`
+    : b.shape === 'oval' ? '50%'
+    : outline ? '8px' : '50%';
+  // The padding grows with the words: 11 x 24 (filled) and 8 x 18 (outlined) at 15 px.
+  const pad = outline ? `${Math.round(size * 0.53)}px ${Math.round(size * 1.2)}px` : `${Math.round(size * 0.73)}px ${Math.round(size * 1.6)}px`;
+  // Its own colour: yellow (Style), else the second colour when ticked, else the template's.
+  const tint = b.colour === 'highlight' ? t.highlight : b.accent ? t.accent : '';
   const td = outline
-    ? `border:1px solid ${b.accent ? t.accent : t.line};border-radius:8px;padding:8px 18px;${b.accent ? `background-color:${t.accent};` : ''}`
-    : `background-color:${b.accent ? t.accent : t.buttonBg};border-radius:50%;padding:11px 24px;`;
-  const ink = b.accent ? '#000000' : outline ? t.text : t.buttonText;
-  const fill = b.accent ? t.accent : outline ? ground(t) : t.buttonBg;
-  // The oval stays code (Outlook squares it); only the words become a picture.
+    ? `border:1px solid ${tint || t.line};border-radius:${radius};padding:${pad};${tint ? `background-color:${tint};` : ''}`
+    : `background-color:${tint || t.buttonBg};border-radius:${radius};padding:${pad};`;
+  const ink = tint ? '#000000' : outline ? t.text : t.buttonText;
+  const fill = tint || (outline ? ground(t) : t.buttonBg);
+  // The shape stays code; only the words become a picture.
   const words = branded(
-    `<a href="${esc(href)}" style="color:${ink};font-family:${FONT};font-size:15px;font-weight:600;line-height:115%;text-decoration:none;">${lines(b.label)}</a>`,
-    { text: String(b.label ?? ''), size: 15, weight: 600, color: ink, bg: fill, lineHeight: 17, maxWidth: 560, align: 'center', spacing: 0 },
+    `<a href="${esc(href)}" style="color:${ink};font-family:${FONT};font-size:${size}px;font-weight:600;line-height:115%;text-decoration:none;">${lines(b.label)}</a>`,
+    { text: String(b.label ?? ''), size, weight: 600, color: ink, bg: fill, lineHeight: Math.round(size * 1.15), maxWidth: 560, align: 'center', spacing: 0 },
     o,
     href,
   );
-  return `<table role="presentation"${align === 'left' ? '' : ' align="center"'} cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;"><tr><td class="${outline ? 'button-outline' : 'pill'}" align="center" style="${td}">${words}</td></tr></table>`;
+  return `<table role="presentation"${align === 'left' ? '' : ` align="${align}"`} cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;"><tr><td class="${outline ? 'button-outline' : 'pill'}" align="center" style="${td}">${words}</td></tr></table>`;
 }
 
 function infoCard(c: Any, base: Theme, o: RenderOptions, width: number): string {
@@ -528,15 +704,45 @@ function infoCard(c: Any, base: Theme, o: RenderOptions, width: number): string 
   const t: Theme = c.filled ? { ...base, line: '#000000', text: '#000000' } : base;
   const bg = c.filled ? t.accent : ground(base);
   const inner = width - 22;
-  const rows = (c.rows ?? [])
+  const titleSize = num(c.titleSize, 9, 40) ?? 17;
+  const keySize = num(c.keySize, 9, 40) ?? 16;
+  const valueSize = num(c.valueSize, 9, 40) ?? 13;
+  const titleAlign: Align = ALIGNS.includes(c.titleAlign) ? c.titleAlign : 'right';
+  // A key that fits on one line keeps its leader line; a longer one wraps
+  // and drops it. Kept on one line, "VIP & media preview (upon invitation
+  // only)" pushed a half-width card under the photo beside it (Félicie,
+  // 2026-12-15). Noi Grotesk semibold runs about 0.58 of its size a character.
+  const fits = (key: unknown) => String(key ?? '').trim().length * keySize * 0.58 <= inner - 40;
+  const keyLh = Math.round(keySize * 1.2);
+  const keyWeight = weightOf(c.keyWeight, 600);
+  const titleWeight = weightOf(c.titleWeight, 500);
+  const asTyped = c.titleCase === 'asis';
+  const title = asTyped ? String(c.title ?? '') : String(c.title ?? '').toUpperCase();
+  const keyType = `font-family:${FONT};font-size:${keySize}px;font-weight:${keyWeight};color:${t.text};line-height:120%;`;
+  // "On the right": name and value on one line, a line between the rows if asked.
+  const side = (r: Any, i: number) => {
+    const pad = spaced(c.spacing, 3);
+    const rule = c.lines === 'between' && i > 0;
+    return `<tr><td style="${rule ? `border-top:1px solid ${t.line};` : ''}padding:${pad + (rule ? 2 : 0)}px 0 ${pad}px;">${sideBySide(
+      (w) => branded(esc(r.key), ts(r.key, keySize, keyWeight, t.text, bg, keySize * 1.18, w), o),
+      String(r.value ?? ''), valueSize, inner, t,
+      (w) => branded(lines(r.value), ts(r.value, valueSize, 400, t.text, bg, valueSize * 1.18, w, { align: 'right' }), o, null, true),
+      keyType.replace('line-height:120%', 'line-height:118%'),
+    )}</td></tr>`;
+  };
+  const rows = c.layout === 'side' ? (c.rows ?? []).map(side).join('') : (c.rows ?? [])
     .map(
       (r: Any) =>
-        `<tr><td style="padding:5px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="white-space:nowrap;padding-right:6px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};line-height:120%;">${branded(esc(r.key), ts(r.key, 16, 600, t.text, bg, 19, inner - 40), o, null, true)}</td><td width="100%" valign="bottom" style="padding-bottom:5px;"><div style="border-bottom:1px solid ${t.line};height:1px;font-size:1px;line-height:1px;">&nbsp;</div></td></tr></table></td></tr>
-         <tr><td style="padding:1px 0 6px;font-family:${FONT};font-size:13px;color:${t.text};line-height:140%;">${branded(lines(r.value), ts(r.value, 13, 400, t.text, bg, 18, inner), o)}</td></tr>`,
+        `<tr><td style="padding:${spaced(c.spacing, 5)}px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${
+          fits(r.key)
+            ? `<td style="white-space:nowrap;padding-right:6px;${keyType}">${branded(esc(r.key), ts(r.key, keySize, keyWeight, t.text, bg, keyLh, inner - 40), o, null, true)}</td><td width="100%" valign="bottom" style="padding-bottom:${Math.round(keySize * 0.3)}px;"><div style="border-bottom:1px solid ${t.line};height:1px;font-size:1px;line-height:1px;">&nbsp;</div></td>`
+            : `<td style="${keyType}">${branded(esc(r.key), ts(r.key, keySize, keyWeight, t.text, bg, keyLh, inner), o)}</td>`
+        }</tr></table></td></tr>
+         <tr><td style="padding:1px 0 ${spaced(c.spacing, 6)}px;font-family:${FONT};font-size:${valueSize}px;color:${t.text};line-height:140%;">${branded(lines(r.value), ts(r.value, valueSize, 400, t.text, bg, valueSize * 1.4, inner), o)}</td></tr>`,
     )
     .join('');
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${c.filled ? `background-color:${t.accent};` : `border:1px solid ${t.line};`}"><tr><td style="padding:12px 10px 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-    ${c.title ? `<tr><td align="right" style="padding-bottom:8px;font-family:${FONT};font-size:17px;font-weight:500;color:${t.text};text-decoration:underline;text-underline-offset:3px;text-transform:uppercase;">${branded(esc(c.title), ts(String(c.title).toUpperCase(), 17, 500, t.text, bg, 21, inner, { underline: true, align: 'right' }), o)}</td></tr>` : ''}
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${c.filled ? `background-color:${t.accent};` : `border:1px solid ${t.line};`}"><tr><td style="padding:${spaced(c.spacing, 12)}px 10px ${spaced(c.spacing, 14)}px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+    ${c.title ? `<tr><td align="${titleAlign}" style="padding-bottom:${spaced(c.spacing, 8)}px;font-family:${FONT};font-size:${titleSize}px;font-weight:${titleWeight};color:${t.text};text-decoration:underline;text-underline-offset:3px;${asTyped ? '' : 'text-transform:uppercase;'}">${branded(esc(c.title), ts(title, titleSize, titleWeight, t.text, bg, Math.round(titleSize * 1.24), inner, { underline: true, align: titleAlign }), o)}</td></tr>` : ''}
     ${rows}
     ${c.note ? `<tr><td align="center" style="padding-top:6px;"><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td style="border:2px dotted ${t.line};border-radius:40px;padding:4px 14px;font-family:${FONT};font-size:16px;font-weight:600;color:${t.text};">${branded(esc(c.note), ts(c.note, 16, 600, t.text, bg, 19, inner - 36), o)}</td></tr></table></td></tr>` : ''}
   </table></td></tr></table>`;
@@ -570,7 +776,7 @@ const opensWithHeadline = (col: Any | undefined) => col?.items?.[0]?._type === '
 function row(s: Any, base: Theme, o: RenderOptions): string {
   const bg = BG(base, s.background);
   const coloured = bg && (s.background === 'highlight' || s.background === 'accent' || (s.background === 'header' && base.header));
-  const t: Theme = { ...(coloured ? onColour(base) : base), centre: s.textAlign === 'center', ground: bg || base.sheet };
+  const t: Theme = { ...(coloured ? onColour(base) : base), centre: s.textAlign === 'center', align: s.textAlign === 'center' || s.textAlign === 'right' ? s.textAlign : 'left', ground: bg || base.sheet };
   // Style tab: a frame sets the row in from the edges, the columns shrink to fit.
   const border = s.frame === 'line' ? 1 : s.frame === 'dotted' ? 2 : 0;
   const inset = border ? PAD : 0;
@@ -643,29 +849,46 @@ function section(s: Any, t: Theme, o: RenderOptions, site: string): string {
       return `<tr><td align="center" style="padding:13px 20px;background-color:${bg};${glow ? `background-image:linear-gradient(180deg,${bg} 0%,#ffffff 50%,${bg} 100%);` : ''}${type}">${words}</td></tr>`;
     }
     case 'nlHeader': {
-      // Style tab: the template's band, yellow, ochre, or no colour.
+      // Style tab: the template's band, yellow, ochre, or no colour; fading or flat.
+      const photo = bandPicture(s.image, o);
+      const typed = s.editionCase === 'asis';
+      // A finished picture, its words drawn in: the whole of it, at the width of the sheet or the phone.
+      if (photo && !s.marks && !String(s.title ?? '').trim() && !String(s.edition ?? '').trim()) return `<tr><td style="padding:0;">${img(s.image, SHEET, t, o)}</td></tr>`;
       const band = s.style === 'highlight' ? t.highlight : s.style === 'accent' ? t.accent : s.style === 'plain' ? '' : t.header;
-      const ink = !band ? t.headline : s.style ? '#000000' : t.headerText;
-      const align = s.align === 'center' ? 'center' : 'left';
+      const ink = photo ? '#000000' : !band ? t.headline : s.style ? '#000000' : t.headerText;
+      const align: Align = s.align === 'center' || s.align === 'right' ? s.align : 'left';
+      const size = num(s.titleSize, 16, 100) ?? t.titleSize;
+      const weight = weightOf(s.titleWeight, t.titleItalic ? 600 : 900);
+      const edSize = num(s.editionSize, 10, 60) ?? 31;
+      const fade = !!band && s.fade !== 'flat';
       // The band keeps its 12 px a side on a phone.
       const band12 = { ...o, phoneDelta: PHONE_SHEET - SHEET };
+      // On a phone the title comes down to 32 (Basel's to 50) and the second line to 22; smaller ones keep their size.
       const phoneTitle = t.titleItalic ? 50 : 32;
+      const titleShrinks = size > phoneTitle;
+      const edShrinks = edSize > 22;
       // The band fades into the sheet: a see-through picture keeps the fade.
-      const behind = band ? 'transparent' : t.sheet;
+      const behind = photo ? 'transparent' : band ? (fade ? 'transparent' : band) : t.sheet;
+      // A drawn line is cut at its line height; on a picture, and in lowercase, the tails of y and g need more.
+      const titleLh = photo ? 1.24 : 1.02;
+      const edLh = photo || typed ? 1.24 : 1.1;
       const title = branded(
         lines(s.title),
-        ts(s.title, t.titleSize, t.titleItalic ? 600 : 900, ink, behind, t.titleSize * 1.02, SHEET - PAD * 2, { italic: t.titleItalic, spacing: t.titleItalic ? -1.5 : -0.6, align }),
+        ts(s.title, size, weight, ink, behind, size * titleLh, SHEET - PAD * 2, { italic: t.titleItalic, spacing: t.titleItalic ? -1.5 : -0.6, align }),
         band12,
         null,
         false,
-        { size: phoneTitle, lineHeight: Math.round(phoneTitle * 1.02) }, // .title on a phone
+        titleShrinks ? { size: phoneTitle, lineHeight: Math.round(phoneTitle * titleLh) } : undefined,
       );
       const edition = s.edition
-        ? branded(lines(s.edition), ts(String(s.edition).toUpperCase(), 31, 400, ink, behind, 34, SHEET - PAD * 2, { align }), band12, null, false, { size: 22, lineHeight: 24 })
+        ? branded(lines(s.edition), ts(typed ? String(s.edition) : String(s.edition).toUpperCase(), edSize, 400, ink, behind, Math.round(edSize * edLh), SHEET - PAD * 2, { align }), band12, null, false, edShrinks ? { size: 22, lineHeight: Math.round(22 * edLh) } : undefined)
         : '';
-      return `<tr><td${s.align === 'center' ? ' align="center"' : ''} style="background-color:${band || t.sheet};${band ? `background-image:linear-gradient(180deg,${band} 0%,${band} 55%,${t.sheet} 100%);` : ''}${s.align === 'center' ? 'text-align:center;' : ''}padding:22px ${PAD}px 28px;font-family:${FONT};color:${ink};">
-        <div class="title" style="font-size:${t.titleSize}px;font-weight:${t.titleItalic ? 600 : 900};${t.titleItalic ? 'font-style:italic;' : ''}line-height:102%;letter-spacing:${t.titleItalic ? -1.5 : -0.6}px;">${title}</div>
-        ${s.edition ? `<div class="edition" style="padding-top:2px;font-size:31px;font-weight:400;text-transform:uppercase;line-height:110%;">${edition}</div>` : ''}
+      const titleDiv = `<div${titleShrinks ? ' class="title"' : ''} style="font-size:${size}px;font-weight:${weight};${t.titleItalic ? 'font-style:italic;' : ''}line-height:102%;letter-spacing:${t.titleItalic ? -1.5 : -0.6}px;">${title}</div>`;
+      const editionDiv = s.edition ? `<div${edShrinks ? ' class="edition"' : ''} style="padding-top:2px;font-size:${edSize}px;font-weight:400;${typed ? '' : 'text-transform:uppercase;'}line-height:110%;">${edition}</div>` : '';
+      if (photo) return pictureBand(photo, `${s.title ? titleDiv : ''}${editionDiv}`, align, ink, band || t.highlight, !!s.marks, site);
+      return `<tr><td${align !== 'left' ? ` align="${align}"` : ''} style="background-color:${band || t.sheet};${fade ? `background-image:linear-gradient(180deg,${band} 0%,${band} 55%,${t.sheet} 100%);` : ''}${align !== 'left' ? `text-align:${align};` : ''}padding:22px ${PAD}px 28px;font-family:${FONT};color:${ink};">
+        ${titleDiv}
+        ${editionDiv}
       </td></tr>`;
     }
     case 'nlHero':
@@ -677,8 +900,16 @@ function section(s: Any, t: Theme, o: RenderOptions, site: string): string {
       // the Style tab's logos per line (two when empty).
       const per = [3, 4].includes(Number(s.perLine)) ? Number(s.perLine) : 2;
       const each = logos.length === 1 ? SHEET : Math.floor(SHEET / per);
+      // Style tab: a largest width, each logo centred in its place at it.
+      const cap = num(s.logoWidth, 30, 660);
+      const w = cap ? Math.min(each, cap) : each;
       const cells = logos.map(
-        (l) => `<div class="col" style="display:inline-block;width:100%;max-width:${each}px;vertical-align:top;">${img(l.image, each, t, o, l.url)}</div>`,
+        (l) =>
+          `<div class="col" style="display:inline-block;width:100%;max-width:${each}px;vertical-align:top;">${
+            w < each
+              ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:6px 0;">${img(l.image, w, t, o, l.url, undefined, false)}</td></tr></table>`
+              : img(l.image, each, t, o, l.url)
+          }</div>`,
       );
       return `<tr><td style="padding:6px 0 10px;font-size:0;${s.background === 'white' ? 'background-color:#ffffff;' : ''}" align="center">${cells.join('\n')}</td></tr>`;
     }
@@ -711,6 +942,37 @@ function hero(s: Any, t: Theme, o: RenderOptions, site: string): string {
 <div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
   <tr><td class="hero-top" valign="top" height="206" style="height:206px;padding:16px 14px 0;">${logo}</td></tr>
   <tr><td class="hero-title" valign="bottom" style="padding:0 14px 16px;color:#ffffff;font-family:${FONT};font-size:${size}px;font-weight:900;line-height:110%;text-shadow:0 1px 12px rgba(0,0,0,0.35);">${title}</td></tr>
+</table></div>
+<!--[if gte mso 9]></v:textbox></v:rect><![endif]-->
+</td></tr>`;
+}
+
+/** A title band's background picture, whole (as cropped in the Studio), and the height it gives the band. */
+function bandPicture(image: Any | undefined, o: RenderOptions): { src: string; height: number } | null {
+  const m = String(image?.asset?._ref ?? image?.asset?._id ?? '').match(/-(\d+)x(\d+)-\w+$/);
+  if (!m) return null;
+  const c = image?.crop ?? {};
+  const w = Number(m[1]) * (1 - (c.left ?? 0) - (c.right ?? 0));
+  const h = Number(m[2]) * (1 - (c.top ?? 0) - (c.bottom ?? 0));
+  const height = Math.round(Math.min(420, Math.max(140, (SHEET * h) / w)));
+  const src = imageUrl(image, SHEET, o, SHEET / height);
+  return src ? { src, height } : null;
+}
+
+/**
+ * The title band on a picture: the title at the top, and the fair's logo and
+ * dates at the bottom if asked. The words stay text over a background image,
+ * which VML repeats for Outlook on Windows, as in the top photo.
+ */
+function pictureBand(photo: { src: string; height: number }, words: string, align: Align, ink: string, behind: string, marks: boolean, site: string): string {
+  const top = photo.height - (marks ? 58 : 0);
+  const mark = (file: string, width: number, alt: string) =>
+    `<img src="${esc(site)}/assets/newsletter/${file}" width="${width}" alt="${alt}" style="width:${width}px;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#000000;">`;
+  return `<tr><td valign="top" bgcolor="${behind}" background="${esc(photo.src)}" style="background-color:${behind};background-image:url('${esc(photo.src)}');background-position:center top;background-size:cover;background-repeat:no-repeat;">
+<!--[if gte mso 9]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:495pt;height:${Math.round(photo.height * 0.75)}pt;"><v:fill type="frame" src="${esc(photo.src)}" color="${behind}" /><v:textbox inset="0,0,0,0"><![endif]-->
+<div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr><td class="${marks ? 'band-top' : 'band-tall'}" align="${align}" valign="top" height="${top}" style="box-sizing:border-box;height:${top}px;text-align:${align};padding:14px ${PAD}px 10px;font-family:${FONT};color:${ink};">${words}</td></tr>
+  ${marks ? `<tr><td style="padding:0 ${PAD + 4}px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="left" valign="bottom">${mark('wordmark-black.png', 82, 'ceramic brussels')}</td><td align="right" valign="bottom">${mark('dates-2027-black.png', 164, '20 to 24 January 2027')}</td></tr></table></td></tr>` : ''}
 </table></div>
 <!--[if gte mso 9]></v:textbox></v:rect><![endif]-->
 </td></tr>`;
@@ -775,6 +1037,8 @@ function footer(doc: Any, t: Theme, site: string, o: RenderOptions): string {
 }
 
 function head(doc: Any, t: Theme, site: string, pictures = false): string {
+  // Only for a title band on a picture: on a phone it is as tall as the picture is there.
+  const bandTop = (doc.sections ?? []).some((s: Any) => s?._type === 'nlHeader' && !s.hidden && s.image?.asset) ? '    .band-top { height: 94px !important; }\n    .band-tall { height: 150px !important; }\n' : '';
   const font = (w: number) =>
     `@font-face { font-family: 'Noi Grotesk'; font-weight: ${w}; font-style: normal; src: url('${site}/fonts/noi-grotesk-${w}.woff2') format('woff2'); }`;
   return `<!doctype html>
@@ -807,7 +1071,7 @@ function head(doc: Any, t: Theme, site: string, pictures = false): string {
   .small { font-size: 12px !important; }
   .dropcap { float: left; font-size: 44px; line-height: 38px; padding: 2px 3px 0 0; font-weight: 400; }
   @media only screen and (max-width: 680px) {
-${pictures ? PHONE_PICTURES : ''}    .sheet { width: 100% !important; }
+${pictures ? PHONE_PICTURES : ''}${bandTop}    .sheet { width: 100% !important; }
     .col { max-width: 100% !important; width: 100% !important; }
     .col-pad { padding-left: 20px !important; padding-right: 20px !important; }
     .hero-top { height: 150px !important; }
