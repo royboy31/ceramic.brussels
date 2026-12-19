@@ -351,8 +351,12 @@ const altPaths = hubAltPaths('programme', tab);
     font-size: 0.645em;
     font-weight: 400;
     letter-spacing: -0.02em;
-    vertical-align: 0.62em;
+    /* The top of the figures level with the top of the capitals, as the
+       frame sets it - the browser's `super` lifts it well above. */
+    vertical-align: 0.4em;
     line-height: 0;
+    /* The site's reset raises every sup by position, on top of this. */
+    position: static;
   }
   .venues summary i {
     flex: none;
@@ -458,6 +462,10 @@ const altPaths = hubAltPaths('programme', tab);
   .city-about :global(.image-text) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 40px;
+    /* .page-grid carries the page gutter; this one is already inside
+       .content-wrap's, and doubled it set the block in from the rest. */
+    padding-inline: 0;
+    margin-top: 55px;
   }
   .city-about :global(.image-text .copy) {
     display: contents;
@@ -480,6 +488,24 @@ const altPaths = hubAltPaths('programme', tab);
   .city-about :global(.image-text:not(.flip) .body) {
     grid-column: 2;
     grid-row: 2;
+  }
+  /* The three ambitions are ↘ lines, as a text block draws a list
+     (Sections.astro); the image + text block has no list style of its own. */
+  .city-about :global(.image-text .body ul) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .city-about :global(.image-text .body ul li) {
+    padding-left: 1.1em;
+    text-indent: -1.1em;
+  }
+  .city-about :global(.image-text .body ul li::before) {
+    content: '↘';
+    display: inline-block;
+    width: 1.1em;
+    text-indent: 0;
+    font-weight: 600;
   }
   @media (max-width: 900px) {
     .city-about :global(.image-text) {
