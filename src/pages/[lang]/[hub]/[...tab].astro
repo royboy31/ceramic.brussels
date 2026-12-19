@@ -5,13 +5,14 @@ import GuestOfHonour from '../../../components/hubs/GuestOfHonour.astro';
 import Partners from '../../../components/hubs/Partners.astro';
 import PressMedia from '../../../components/hubs/PressMedia.astro';
 import Programme from '../../../components/hubs/Programme.astro';
+import CeramicCity from '../../../components/hubs/CeramicCity.astro';
 import Visit from '../../../components/hubs/Visit.astro';
 import Vip from '../../../components/hubs/Vip.astro';
 import PreviousEdition from '../../../components/editions/PreviousEdition.astro';
 import EditionHidden from '../../../components/editions/EditionHidden.astro';
 import { DEFAULT_LOCALE, LOCALE_IDS, type LocaleId } from '../../../lib/locales';
 import { HUBS, hubRouteParams, hubFromSegment, tabFromSegment } from '../../../lib/hubs';
-import { getHubPages, getPastEditionsIndex, getExhibitions } from '../../../lib/queries';
+import { getHubPages, getPastEditionsIndex, getExhibitions, getCityVenues } from '../../../lib/queries';
 import {
   editionRouteParams,
   editionFromRest,
@@ -57,16 +58,21 @@ import { PAST_EDITIONS_PUBLIC } from '../../../components/launch';
  */
 export async function getStaticPaths() {
   const routes = Object.keys(HUBS).filter((route) => HUBS[route].pageTabs);
-  const [pageEntries, editions, exhibitions] = await Promise.all([
+  const [pageEntries, editions, exhibitions, cityVenues] = await Promise.all([
     Promise.all(routes.map(async (route) => [route, await getHubPages(DEFAULT_LOCALE, route)])),
     getPastEditionsIndex(DEFAULT_LOCALE),
     // What an `ownContent` tab has of its own: the exhibition pass lists
     // `exhibition` documents, so it earns its pill from those rather than
     // from a published `page` (#48).
     getExhibitions(DEFAULT_LOCALE),
+    // Ceramic and the city: its venues, the same way.
+    getCityVenues(DEFAULT_LOCALE),
   ]);
   const pages = Object.fromEntries(pageEntries);
-  const has = { 'programme/exhibition-pass': exhibitions.length > 0 };
+  const has = {
+    'programme/exhibition-pass': exhibitions.length > 0,
+    'programme/ceramic-and-the-city': cityVenues.length > 0,
+  };
   return [...hubRouteParams(LOCALE_IDS, { pages, has }), ...editionRouteParams(LOCALE_IDS, editions)];
 }
 
@@ -134,7 +140,10 @@ const HUB_COMPONENTS: Record<string, any> = {
   visit: Visit,
   vip: Vip,
 };
-const Hub = route ? HUB_COMPONENTS[route] : null;
+// Ceramic and the city is a programme tab with a page of its own: a hero,
+// the venue accordion and an "about" stack share nothing with the event
+// lists Programme.astro draws, so it is its own component.
+const Hub = route === 'programme' && tab === 'ceramic-and-the-city' ? CeramicCity : route ? HUB_COMPONENTS[route] : null;
 if (!edition && !Hub) return Astro.rewrite('/404');
 ---
 

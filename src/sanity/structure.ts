@@ -261,7 +261,7 @@ export const structure: StructureResolver = async (S, context) => {
 
       folder('programme', 'Programme', [
         mainPage('programme', 'Programme page (talks)'),
-        tabIntros('programme', 'talks', 'Tab intros (award ceremony, La Cambre)'),
+        tabIntros('programme', 'talks', 'Tab intros (award ceremony, La Cambre, ceramic and the city)'),
         list('events-talks', `Talks ${thisYear}`, 'programmeEvent', `${CURRENT} && section == "talks"`, {}, [
           { field: 'startsAt', direction: 'asc' },
         ]),
@@ -276,6 +276,11 @@ export const structure: StructureResolver = async (S, context) => {
         // type of their own, so they are not in the event lists above.
         list('exhibitions', `Exhibition pass ${thisYear}`, 'exhibition', CURRENT, {}, byOrder),
         byYear('exhibitions-past', 'Exhibition pass, past years', 'exhibition', 'true', byOrder),
+        // Ceramic and the city (2026-12-18): the trail's venues, a type of
+        // their own; the tab's lead, dates and "about" blocks are its page,
+        // under the tab intros above.
+        list('city-venues', `Ceramic and the city venues ${thisYear}`, 'cityVenue', CURRENT, {}, byOrder),
+        byYear('city-venues-past', 'Ceramic and the city, past years', 'cityVenue', 'true', byOrder),
         list('events-hidden', 'Not on the site (no date)', 'programmeEvent', `${CURRENT} && !defined(startsAt)`),
         byYear('events-past', 'Programme, past years', 'programmeEvent', 'true', [{ field: 'startsAt', direction: 'asc' }]),
       ]),

@@ -221,6 +221,9 @@ const PLAIN_KEYS = new Set([
   // `url` covers the embed block's per-language address (url.en …): an
   // encoded address would break the iframe src outright.
   'anchor', 'countryCode', 'country', 'instagram', 'phone', 'slug', 'url',
+  // ceramic and the city: the postcode files a venue under its municipality
+  // (brusselsMunicipalities.ts) and both links are hrefs
+  'postcode', 'website', 'vernissageUrl',
   // addresses built into mailto: links (contact page, press, the application form)
   'contactEmail', 'pressEmail', 'recipient', 'cc', 'senderEmail',
   // a "link to this site" mark's path in rich text (links.ts sitePath)

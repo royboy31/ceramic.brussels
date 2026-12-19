@@ -35,6 +35,7 @@ import { page } from './documents/page';
 import { pageTemplate } from './documents/pageTemplate';
 import { programmeEvent } from './documents/programmeEvent';
 import { exhibition } from './documents/exhibition';
+import { cityVenue } from './documents/cityVenue';
 import { partner } from './documents/partner';
 import { pressClip } from './documents/pressClip';
 import { story } from './documents/story';
@@ -89,6 +90,7 @@ export const documentTypes: SchemaTypeDefinition[] = [
   pageTemplate,
   programmeEvent,
   exhibition,
+  cityVenue,
   partner,
   pressClip,
   story,

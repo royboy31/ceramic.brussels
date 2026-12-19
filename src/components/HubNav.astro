@@ -74,9 +74,16 @@ const heading = title ?? navLabel ?? (hub ? t(hub.title) : '');
 // A tab whose page is unpublished has no route, so no pill (`tabHasPage`).
 // `tabLabel` is the editor's own label in this language or nothing (request
 // #6), so the translated label is what a pill reads unless one was set.
+// `pillOrder` draws the pills in the design's order without moving the hub
+// root (programme: ceramic and the city first, talks still /programme).
+const pillRank = (slug: string) => {
+  const i = hub?.pillOrder?.indexOf(slug) ?? -1;
+  return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+};
 const tabs = items
   ? items.map((item) => ({ ...item, link: false, locked: false, own: true }))
-  : (hub?.tabs ?? [])
+  : [...(hub?.tabs ?? [])]
+      .sort((a, b) => pillRank(a.slug) - pillRank(b.slug))
       .filter((tab) => !tab.hidden && tabHasPage(route!, tab, pages, has))
       .map((tab) => {
         const page = tab.link ? null : pages.find((p) => p?.slugs?.en === tab.slug);
