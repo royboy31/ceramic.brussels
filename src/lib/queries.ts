@@ -1106,6 +1106,8 @@ const PAGE = `{
   ${styled('intro')},
   // The second heading's lead on press & media → stories and press (#19).
   ${styled('intro2')},
+  // Ceramic and the city: the trail's dates under its logo.
+  "dates": ${localised('dates')},
   ${styled('body')},
   // The pills under the body, the page's own rather than a block (VIP hotel).
   "links": links[] ${LINK},
@@ -1233,6 +1235,28 @@ export function getExhibitions(lang: LocaleId) {
       ${styled('description')},
       "link": link ${LINK},
       "images": images[] ${IMAGE}
+    }`,
+    { lang },
+  );
+}
+
+/**
+ * Ceramic and the city (programme hub): the current edition's venues, in the
+ * editors' order, each with its exhibitions. The municipality is not stored -
+ * the page reads it off the postcode (src/lib/brusselsMunicipalities.ts).
+ */
+export function getCityVenues(lang: LocaleId) {
+  return run<any[]>(
+    `*[_type == "cityVenue" && edition._ref == ${CURRENT_EDITION}._id]
+      | order(order asc, name asc){
+      _id, _type, name, postcode, kind, order,
+      "exhibitions": exhibitions[]{
+        _key, address, artist, vernissageUrl, website,
+        "title": ${localised('title')},
+        "hours": ${localised('hours')},
+        "description": ${localised('description')},
+        "image": image ${IMAGE}
+      }
     }`,
     { lang },
   );

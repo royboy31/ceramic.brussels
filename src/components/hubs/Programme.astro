@@ -8,7 +8,7 @@ import SanityImage from '../../components/SanityImage.astro';
 import PortableText from '../../components/PortableText.astro';
 import { LOCALE_IDS, type LocaleId } from '../../lib/locales';
 import { hasString, useTranslations, formatDayLong, formatTime, formatExhibitionDates, localePath } from '../../lib/i18n';
-import { getHubPages, getProgramme, getExhibitions } from '../../lib/queries';
+import { getHubPages, getProgramme, getExhibitions, getCityVenues } from '../../lib/queries';
 import { HUBS, hubTabPath, pageForTab , hubAltPaths } from '../../lib/hubs';
 import { artistHref } from '../../lib/links';
 import { styleAttrs } from '../../lib/textStyle';
@@ -29,11 +29,13 @@ import { styleAttrs } from '../../lib/textStyle';
 const { lang, tab } = Astro.props as { lang: LocaleId; tab: string };
 const t = useTranslations(lang);
 
-const [pages, events, exhibitions] = await Promise.all([
+const [pages, events, exhibitions, cityVenues] = await Promise.all([
   getHubPages(lang, 'programme'),
   getProgramme(lang),
   // The exhibition pass tab (#48). Its own type, so it is not in `events`.
   getExhibitions(lang),
+  // Ceramic and the city's pill shows while it has venues (CeramicCity.astro).
+  getCityVenues(lang),
 ]);
 const page = pageForTab(pages, tab);
 const hubTab = HUBS.programme.tabs.find((x) => x.slug === tab);
@@ -142,7 +144,7 @@ const altPaths = hubAltPaths('programme', tab);
   editId={page?._id}
   editType={page?._type}
 >
-  <HubNav lang={lang} route="programme" active={tab} pages={pages} has={{ 'programme/exhibition-pass': exhibitions.length > 0 }} />
+  <HubNav lang={lang} route="programme" active={tab} pages={pages} has={{ 'programme/exhibition-pass': exhibitions.length > 0, 'programme/ceramic-and-the-city': cityVenues.length > 0 }} />
 
   <div class:list={['content-wrap', { talks: !isPage && !isPass, 'talks-tab': !isPage && !isAwards && !isPass }]}>
     {page?.intro && <p class="intro-large" {...styleAttrs(page.introStyle)}>{page.intro}</p>}

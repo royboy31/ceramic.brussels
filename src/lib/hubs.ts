@@ -103,6 +103,13 @@ export interface Hub {
    * documents (guest of honour, partners, VIP) leave this off.
    */
   pageTabs?: boolean;
+  /**
+   * The order the pills are drawn in, when the design's differs from `tabs`.
+   * `tabs` decides the routes - its first entry is the hub root - so a pill
+   * the design puts first without making it the hub's own address is moved
+   * here rather than there. Tabs it does not name keep their place, after.
+   */
+  pillOrder?: string[];
 }
 
 export const HUBS: Record<string, Hub> = {
@@ -153,6 +160,10 @@ export const HUBS: Record<string, Hub> = {
     // page and `programme-69` redirects onto it. Reordering would move a URL
     // and need a redirect for no gain the client asked for (Lilanga raised it,
     // Kamindu agreed, 2026-10-01).
+    // Ceramic and the city's pill is drawn first (Léonie's frame of
+    // 2026-12-18) without being the first tab: talks stays the hub root, so
+    // no address moves. See `pillOrder`.
+    pillOrder: ['ceramic-and-the-city', 'talks', 'awards', 'la-cambre', 'exhibition-pass'],
     tabs: [
       { slug: 'talks', segment: { fr: 'conferences' }, label: 'tabs.talks' },
       // The award ceremony: a tab of its own since the client's mock-up of
@@ -167,6 +178,11 @@ export const HUBS: Record<string, Hub> = {
         label: 'tabs.exhibitionPass',
         ownContent: true,
       },
+      // The fair's off-programme trail through Brussels venues (Léonie,
+      // WhatsApp and Figma, 2026-12-18). The name is the trail's own, in
+      // every language, and so is the address. Its venues are `cityVenue`
+      // documents; the lead, dates and "about" stack are the tab's page.
+      { slug: 'ceramic-and-the-city', label: 'tabs.ceramicCity', ownContent: true },
       // VIP left this hub for one of its own (Figma VIP frames, 2026-09-17).
     ],
   },
