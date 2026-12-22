@@ -116,6 +116,16 @@ export const page = defineType({
       hidden: pageHides('dates'),
     }),
     defineField({
+      name: 'mapUrl',
+      title: 'Map link',
+      type: 'url',
+      group: 'main',
+      description:
+        'The Google map behind the "discover the interactive map" button beside "venues". It opens in a new tab. Empty, there is no button.',
+      validation: (rule) => rule.uri({ scheme: ['http', 'https'] }),
+      hidden: pageHides('mapUrl'),
+    }),
+    defineField({
       name: 'cover',
       title: 'Cover image',
       type: 'figure',

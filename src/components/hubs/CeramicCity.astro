@@ -98,7 +98,14 @@ const altPaths = hubAltPaths('programme', tab);
     </div>
 
     <section class="city-block" aria-labelledby="city-venues">
-      <h2 class="city-title" id="city-venues">{t('city.venues')}</h2>
+      <div class="venues-head">
+        <h2 class="city-title" id="city-venues">{t('city.venues')}</h2>
+        {page?.mapUrl && (
+          <a class="pill map-link" href={page.mapUrl} target="_blank" rel="noopener">
+            {t('city.map')} <span class="link-arrow">→</span>
+          </a>
+        )}
+      </div>
 
       {
         rows.length > 0 ? (
@@ -120,79 +127,83 @@ const altPaths = hubAltPaths('programme', tab);
               ))}
             </div>
 
-            <ul class="venues" id="city-venue-list">
-              {rows.map((v: any) => (
-                <li data-municipality={v.muni?.key ?? ''} data-kind={v.kind ?? ''}>
-                  <details>
-                    <summary>
-                      <span class="venue-name">
-                        {v.name}
-                        {v.postcode && <sup>{v.postcode}</sup>}
-                      </span>
-                      <i aria-hidden="true">↓</i>
-                    </summary>
-                    <div class="shows">
-                      {(v.exhibitions ?? []).map((x: any) => (
-                        <article class="show">
-                          <div class="show-head">
-                            <div class="show-facts">
-                              {x.address && <p class="show-address">{x.address}</p>}
-                              {(x.artist || x.title) && (
-                                <h3 class="show-title">
-                                  {x.artist && <span>{x.artist}</span>}
-                                  {x.title && <span>{x.title}</span>}
-                                </h3>
-                              )}
-                              {lines(x.hours).length > 0 && (
-                                <p class="show-hours">
-                                  {lines(x.hours).map((line, k) => (
-                                    <>
-                                      {k > 0 && <br />}
-                                      {line}
-                                    </>
-                                  ))}
-                                </p>
-                              )}
-                              {(x.vernissageUrl || x.website) && (
-                                <p class="show-links">
-                                  {x.vernissageUrl && (
-                                    <a class="pill show-signup" href={x.vernissageUrl} target="_blank" rel="noopener">
-                                      {t('city.vernissage')} <span class="link-arrow">→</span>
-                                    </a>
+            <div class="venues" id="city-venue-list">
+              {[0, 1].map((col) => (
+                <ul class="venue-col" role="list">
+                  {rows.map((v: any, i: number) => i % 2 === col && (
+                    <li style={`--i:${i}`} data-municipality={v.muni?.key ?? ''} data-kind={v.kind ?? ''}>
+                      <details>
+                        <summary>
+                          <span class="venue-name">
+                            {v.name}
+                            {v.postcode && <sup>{v.postcode}</sup>}
+                          </span>
+                          <i aria-hidden="true">↓</i>
+                        </summary>
+                        <div class="shows">
+                          {(v.exhibitions ?? []).map((x: any) => (
+                            <article class="show">
+                              <div class="show-head">
+                                <div class="show-facts">
+                                  {x.address && <p class="show-address">{x.address}</p>}
+                                  {(x.artist || x.title) && (
+                                    <h3 class="show-title">
+                                      {x.artist && <span>{x.artist}</span>}
+                                      {x.title && <span>{x.title}</span>}
+                                    </h3>
                                   )}
-                                  {x.website && (
-                                    <a class="pill" href={x.website} target="_blank" rel="noopener">
-                                      {t('city.website')} ↗
-                                    </a>
+                                  {lines(x.hours).length > 0 && (
+                                    <p class="show-hours">
+                                      {lines(x.hours).map((line, k) => (
+                                        <>
+                                          {k > 0 && <br />}
+                                          {line}
+                                        </>
+                                      ))}
+                                    </p>
                                   )}
-                                </p>
-                              )}
-                            </div>
-                            {x.image?.asset && (
-                              <div class="show-picture">
-                                <SanityImage
-                                  image={x.image}
-                                  aspect={3 / 2}
-                                  widths={[420, 640, 840]}
-                                  sizes="(max-width: 700px) 100vw, (max-width: 1100px) 45vw, 24vw"
-                                />
+                                  {(x.vernissageUrl || x.website) && (
+                                    <p class="show-links">
+                                      {x.vernissageUrl && (
+                                        <a class="pill show-signup" href={x.vernissageUrl} target="_blank" rel="noopener">
+                                          {t('city.vernissage')} <span class="link-arrow">→</span>
+                                        </a>
+                                      )}
+                                      {x.website && (
+                                        <a class="pill" href={x.website} target="_blank" rel="noopener">
+                                          {t('city.website')} ↗
+                                        </a>
+                                      )}
+                                    </p>
+                                  )}
+                                </div>
+                                {x.image?.asset && (
+                                  <div class="show-picture">
+                                    <SanityImage
+                                      image={x.image}
+                                      aspect={3 / 2}
+                                      widths={[420, 640, 840]}
+                                      sizes="(max-width: 700px) 100vw, (max-width: 1100px) 45vw, 24vw"
+                                    />
+                                  </div>
+                                )}
                               </div>
-                            )}
-                          </div>
-                          {paragraphs(x.description).length > 0 && (
-                            <div class="show-text">
-                              {paragraphs(x.description).map((p) => (
-                                <p>{p}</p>
-                              ))}
-                            </div>
-                          )}
-                        </article>
-                      ))}
-                    </div>
-                  </details>
-                </li>
+                              {paragraphs(x.description).length > 0 && (
+                                <div class="show-text">
+                                  {paragraphs(x.description).map((p) => (
+                                    <p>{p}</p>
+                                  ))}
+                                </div>
+                              )}
+                            </article>
+                          ))}
+                        </div>
+                      </details>
+                    </li>
+                  ))}
+                </ul>
               ))}
-            </ul>
+            </div>
 
             <p class="empty" id="city-no-match" hidden>
               {t('city.noneMatch')}
@@ -263,6 +274,26 @@ const altPaths = hubAltPaths('programme', tab);
     line-height: 1;
   }
 
+  /* The map button at the right of "venues", under the same rule (Léonie,
+     2026-12-21). The rule moves to the row, so it runs over both. */
+  .venues-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px 24px;
+    border-top: 2px solid var(--ink);
+    padding-top: 14px;
+  }
+  /* A rectangle, as she drew it; the site's pill is rounded. */
+  .venues-head .map-link {
+    border-radius: 0;
+  }
+  .venues-head .city-title {
+    border-top: 0;
+    padding-top: 0;
+  }
+
   /* --------------------------------------------------------- filters */
   /* The exhibitors list's FILTERS row (ExhibitorsListing.astro), at the
      frame's sizes: "FILTERS:" in capitals, thin pills, a square menu. */
@@ -314,12 +345,16 @@ const altPaths = hubAltPaths('programme', tab);
   }
 
   /* -------------------------------------------------------- accordion */
-  /* Two venues a row, read across; a row opens to its own height, so an
-     open venue pushes the next row down on both sides, as the frame does. */
+  /* Two columns that open on their own: an open venue pushes down only the
+     venues under it, and the other column stays closed up (Léonie,
+     2026-12-21). Venues still read across, 1 left and 2 right. */
   .venues {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 40px;
+    align-items: start;
+  }
+  .venue-col {
     margin: 0;
     padding: 0;
     list-style: none;
@@ -401,12 +436,13 @@ const altPaths = hubAltPaths('programme', tab);
   .show-title span {
     display: block;
   }
-  /* "Body — CAPS BOLD" in the frame. */
+  /* The site's bold capitals: the 600 cut, as practical info sets its days.
+     700 resolves to the 900 file (Léonie, 2026-12-21). */
   .show-hours {
     margin-top: 22px !important;
     font-size: var(--body-size);
     line-height: var(--body-lh);
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0;
   }
@@ -431,7 +467,9 @@ const altPaths = hubAltPaths('programme', tab);
     height: auto;
     object-fit: cover;
   }
+  /* Clear of the picture above it (Léonie, 2026-12-21). */
   .show-text {
+    margin-top: 28px;
     font-size: var(--body-size);
     line-height: var(--body-lh);
     letter-spacing: var(--body-ls);
@@ -447,13 +485,13 @@ const altPaths = hubAltPaths('programme', tab);
   .city-about .city-title {
     margin-bottom: 40px;
   }
-  /* The about texts are set at the lead's size in the frame, larger than a
-     venue's text. */
+  /* The about texts are at the site's body size, not the lead's size the
+     frame had (Léonie, 2026-12-21). */
   .city-about :global(.cs-body),
   .city-about :global(.image-text .body) {
-    font-size: var(--intro-size);
-    line-height: var(--intro-lh);
-    letter-spacing: var(--intro-ls);
+    font-size: var(--body-size);
+    line-height: var(--body-lh);
+    letter-spacing: var(--body-ls);
   }
   /* "a collective sounding board": the frame runs the heading and its rule
      across the page and sets text and picture half and half under it, where
@@ -534,9 +572,18 @@ const altPaths = hubAltPaths('programme', tab);
       width: min(80%, 528px);
     }
   }
+  /* One column: the two lists dissolve and the venues keep their order. */
   @media (max-width: 900px) {
     .venues {
-      grid-template-columns: 1fr;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .venue-col {
+      display: contents;
+    }
+    .venues li {
+      order: var(--i);
     }
   }
   @media (max-width: 700px) {
@@ -562,7 +609,20 @@ const altPaths = hubAltPaths('programme', tab);
   if (bar && list && noMatch) {
     const menu = bar.querySelector<HTMLSelectElement>('select[data-municipality]');
     const pills = Array.from(bar.querySelectorAll<HTMLButtonElement>('button[data-kind]'));
-    const rows = Array.from(list.querySelectorAll<HTMLLIElement>(':scope > li'));
+    const cols = Array.from(list.querySelectorAll<HTMLUListElement>(':scope > .venue-col'));
+    const place = (li: HTMLLIElement) => Number(li.style.getPropertyValue('--i'));
+    const rows = Array.from(list.querySelectorAll<HTMLLIElement>('.venue-col > li')).sort((a, b) => place(a) - place(b));
+    // The venues left by the filters are dealt out left, right, left, right,
+    // so neither column runs short. In one column they all go in the first
+    // list, which keeps the keyboard order the same as the order on screen.
+    const narrow = window.matchMedia('(max-width: 900px)');
+    const deal = () => {
+      rows
+        .filter((row) => !row.hidden)
+        .forEach((row, k) => cols[narrow.matches ? 0 : k % cols.length].append(row));
+    };
+    narrow.addEventListener('change', deal);
+    if (narrow.matches) deal();
     const apply = () => {
       const muni = menu?.value ?? '';
       const kind = pills.find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.kind ?? '';
@@ -572,6 +632,7 @@ const altPaths = hubAltPaths('programme', tab);
         row.hidden = !match;
         if (match) shown++;
       }
+      deal();
       noMatch.hidden = shown > 0;
       menu?.classList.toggle('active', !!muni);
     };
