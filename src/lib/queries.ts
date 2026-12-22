@@ -1108,6 +1108,7 @@ const PAGE = `{
   ${styled('intro2')},
   // Ceramic and the city: the trail's dates under its logo.
   "dates": ${localised('dates')},
+  mapUrl,
   ${styled('body')},
   // The pills under the body, the page's own rather than a block (VIP hotel).
   "links": links[] ${LINK},

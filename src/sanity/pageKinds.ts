@@ -23,6 +23,7 @@ export type PageField =
   | 'intro'
   | 'intro2'
   | 'dates'
+  | 'mapUrl'
   | 'cover'
   | 'heroImages'
   | 'sections'
@@ -54,7 +55,7 @@ const HUB_TABS: Record<string, Record<string, PageField[]>> = {
   // Talks lists events; only La Cambre draws the closing images.
   // Ceramic and the city: the lead and the trail's dates beside its logo,
   // the venues (cityVenue documents), then the "about" stack.
-  programme: { 'la-cambre': FULL, 'ceramic-and-the-city': ['intro', 'dates', 'sections'], '*': TEXT },
+  programme: { 'la-cambre': FULL, 'ceramic-and-the-city': ['intro', 'dates', 'mapUrl', 'sections'], '*': TEXT },
   // The about tab is the public page; programme lists VIP events under its
   // text; lounge and hotel deal draw their cover as the picture at the top
   // (Vip.astro reads page.cover there, so the field must show); the access
