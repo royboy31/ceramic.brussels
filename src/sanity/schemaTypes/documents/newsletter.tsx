@@ -252,6 +252,14 @@ export const nlText = defineType({
   fieldsets: STYLE_SET,
   fields: [
     defineField({ name: 'body', title: 'Text', type: 'nlRichText' }),
+    // Drawn by textInTwoColumns in src/newsletter/render.ts.
+    st(defineField({
+      name: 'columns',
+      title: 'Columns',
+      type: 'string',
+      description: 'Two shares the paragraphs between two columns side by side, under a label or title that keeps the whole width. It needs at least two paragraphs, in a row of one column without a frame. On a phone the text is one column again.',
+      options: { list: [{ title: 'One', value: '' }, { title: 'Two', value: 'two' }], layout: 'radio', direction: 'horizontal' },
+    })),
     sizeStyle('size', 'Text size (px)', 9, 40, 'The size of Normal paragraphs. Empty keeps the template’s. A size picked on some words in the text wins.'),
     lineHeightStyle(),
     alignStyle(),

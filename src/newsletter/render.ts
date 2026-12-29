@@ -769,11 +769,52 @@ const HEADLINE_LEAD = '<tr><td style="height:22px;font-size:0;line-height:22px;"
 const opensWithHeadline = (col: Any | undefined) => col?.items?.[0]?._type === 'nlHeadline';
 
 /**
+ * A Text set to two columns in a full-width row (the monthly newsletter,
+ * through Roy, 2026-12-28: "only the text in two columns, after a title
+ * that takes the whole width"). The row is drawn as up to three rows of the
+ * same look: what stands before the text, the text's paragraphs shared
+ * between two columns, what follows. So the halves stack on a phone and are
+ * drawn as pictures exactly as any two columns are. Left alone: a row that
+ * already has two columns, a framed row (the frame would be cut in three),
+ * a text of one paragraph (nothing to share).
+ */
+function textInTwoColumns(s: Any): Any[] | null {
+  const [first, second] = (s.columns ?? []) as Any[];
+  if (s.frame === 'line' || s.frame === 'dotted' || second?.items?.length) return null;
+  const items: Any[] = first?.items ?? [];
+  const at = items.findIndex((it) => it?._type === 'nlText' && it.columns === 'two' && (it.body ?? []).length > 1);
+  if (at < 0) return null;
+  const text = items[at];
+  const body: Any[] = text.body;
+  // A list stays whole: only a paragraph outside a list, or a list's first line, can open the second column.
+  const length = (b: Any) => (b?.children ?? []).reduce((n: number, c: Any) => n + String(c?.text ?? '').length, 0) + 40;
+  const total = body.reduce((n, b) => n + length(b), 0);
+  let cut = 0;
+  let best = Infinity;
+  for (let i = 1, left = 0; i < body.length; i++) {
+    left += length(body[i - 1]);
+    if (body[i]?.listItem && body[i - 1]?.listItem) continue;
+    const off = Math.abs(total - 2 * left);
+    if (off <= best) [best, cut] = [off, i];
+  }
+  if (!cut) return null;
+  const half = (blocks: Any[]) => ({ ...text, columns: undefined, body: blocks });
+  const one = (list: Any[]) => ({ ...s, columns: [{ ...first, items: list }] });
+  const rows: Any[] = [];
+  if (at > 0) rows.push(one(items.slice(0, at)));
+  rows.push({ ...s, align: 'top', columns: [{ ...first, items: [half(body.slice(0, cut))] }, { ...first, items: [half(body.slice(cut))] }] });
+  if (at < items.length - 1) rows.push(one(items.slice(at + 1)));
+  return rows.map((r, i) => ({ ...r, _cut: rows.length === 1 ? undefined : i === 0 ? 'first' : i === rows.length - 1 ? 'last' : 'middle' }));
+}
+
+/**
  * One or two columns (the row's `columns` list, at most two). Two stack into
  * one on a phone, the first one first. A second column with nothing in it
  * leaves the first at the whole width.
  */
 function row(s: Any, base: Theme, o: RenderOptions): string {
+  const parts = textInTwoColumns(s);
+  if (parts) return parts.map((p) => row(p, base, o)).join('');
   const bg = BG(base, s.background);
   const coloured = bg && (s.background === 'highlight' || s.background === 'accent' || (s.background === 'header' && base.header));
   const t: Theme = { ...(coloured ? onColour(base) : base), centre: s.textAlign === 'center', align: s.textAlign === 'center' || s.textAlign === 'right' ? s.textAlign : 'left', ground: bg || base.sheet };
@@ -787,6 +828,9 @@ function row(s: Any, base: Theme, o: RenderOptions): string {
   o = { ...o, phoneDelta: phoneText - deskText };
   const half = Math.floor(width / 2);
   const space = s.spacing === 'airy' ? 18 : 0;
+  // A row cut up by textInTwoColumns keeps its space at the outer edges only.
+  const spaceAbove = s._cut === 'middle' || s._cut === 'last' ? 0 : space;
+  const spaceBelow = s._cut === 'middle' || s._cut === 'first' ? 0 : space;
   const inner = `padding:${border ? `${space}px 0` : '0'};font-size:0;${bg ? `background-color:${bg};` : ''}`;
   const [first, second] = (s.columns ?? []) as Any[];
   let cols: string;
@@ -807,7 +851,7 @@ ${col(second, first)}
 `;
   }
   if (!border) {
-    return `<tr><td style="padding:${space}px 0;font-size:0;${bg ? `background-color:${bg};` : ''}" align="${align}">${cols}</td></tr>`;
+    return `<tr><td style="padding:${spaceAbove === spaceBelow ? `${space}px 0` : `${spaceAbove}px 0 ${spaceBelow}px`};font-size:0;${bg ? `background-color:${bg};` : ''}" align="${align}">${cols}</td></tr>`;
   }
   const line = `${border}px ${s.frame === 'dotted' ? 'dotted' : 'solid'} ${coloured ? '#000000' : base.line}`;
   return `<tr><td style="padding:10px ${inset}px;font-size:0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:${line};"><tr><td style="${inner}" align="${align}">${cols}</td></tr></table></td></tr>`;
