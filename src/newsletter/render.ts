@@ -91,6 +91,8 @@ const SHEET = 660;
 const COL = 330;
 const PAD = 12;
 const FONT = "'Noi Grotesk',Helvetica,Arial,sans-serif";
+/** Bold words in a text. */
+const BOLD = 600;
 
 /* ------------------------------------------------------------------ text */
 
@@ -257,7 +259,8 @@ function paragraph(block: Any, defs: Any[], t: Theme, ink: string, width: number
   const runs: TextRun[] = (block.children ?? []).map((span: Any) => {
     const run: TextRun = { text: String(span.text ?? '') };
     for (const mark of span.marks ?? []) {
-      if (mark === 'strong') run.weight = 700;
+      // 600, the heaviest cut short of the 900 of the titles: Noi Grotesk has no 700, and asked for one a browser draws the 900 (Félicie, 30 Dec: bold text was hardly readable).
+      if (mark === 'strong') run.weight = BOLD;
       else if (mark === 'em') run.italic = true;
       else if (mark === 'highlight') Object.assign(run, { mark: t.highlight, color: t.highlightText });
       else if (mark === 'yellowUnderline') run.under = { color: t.highlight, thickness: 3 };
@@ -298,7 +301,7 @@ function paragraph(block: Any, defs: Any[], t: Theme, ink: string, width: number
 function applyMark(s: string, mark: string, defs: Any[], t: Theme): string {
   switch (mark) {
     case 'strong':
-      return `<strong>${s}</strong>`;
+      return `<strong style="font-weight:${BOLD};">${s}</strong>`;
     case 'em':
       return `<em>${s}</em>`;
     case 'highlight':

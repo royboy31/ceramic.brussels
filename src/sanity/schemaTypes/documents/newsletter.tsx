@@ -335,7 +335,7 @@ export const nlImage = defineType({
   title: 'Image',
   type: 'object',
   fields: [
-    picture('image', 'Image', { credit: true, description: 'Give it alt text. A shape below cuts it around the middle.' }),
+    picture('image', 'Image', { credit: true, hotspot: true, description: 'Give it alt text. To crop or zoom in, open the crop tool on the picture: drag the frame to keep a part of it, and move the circle onto what must stay in view when a shape below cuts it.' }),
     defineField({ name: 'url', title: 'Link', type: 'url', validation: (rule) => rule.uri({ scheme: ['http', 'https'] }) }),
     defineField({
       name: 'width',
@@ -747,6 +747,7 @@ export const nlHeader = defineType({
       title: 'Picture',
       type: 'image',
       description: 'Instead of the colour, about 1320 × 530; its shape gives the band its height. A finished picture with the words drawn in: leave Title and Second line empty, and write the words in its alt text. A background without words: the title goes over it, in black.',
+      options: { hotspot: true },
       fields: [altField],
     }), group: 'style' },
     { ...defineField({ name: 'marks', title: 'Logo and dates at the bottom of the picture', type: 'boolean', description: 'In black, for a background without words.' }), group: 'style' },
