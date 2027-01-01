@@ -331,6 +331,8 @@ function applyMark(s: string, mark: string, defs: Any[], t: Theme): string {
 function keyOf(spec: Omit<TextSpec, 'key'>): string {
   const extra = spec.italic || spec.underline || spec.shadow ? [spec.italic ? 1 : 0, spec.underline ? 1 : 0, spec.shadow ? 1 : 0] : [];
   if (spec.runs || spec.dropcap || spec.bullet) extra.push(JSON.stringify([spec.runs ?? null, spec.dropcap ? 1 : 0, spec.bullet ? 1 : 0]) as never);
+  // A paragraph with slanted words is drawn with room for the slant since 1 Jan 2027: a new name, so a picture stored before is not reused.
+  if (spec.runs && (spec.italic || spec.runs.some((r) => r.italic))) extra.push('lean' as never);
   const s = JSON.stringify(['v1', spec.text, spec.size, spec.weight, spec.color, spec.bg, spec.lineHeight, spec.maxWidth, spec.align, spec.spacing, ...extra]);
   let a = 0x811c9dc5;
   let b = 0x01000193;

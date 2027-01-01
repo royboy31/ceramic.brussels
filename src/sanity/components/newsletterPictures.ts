@@ -119,8 +119,9 @@ function draw(spec: TextSpec): { canvas: HTMLCanvasElement; width: number; heigh
   // A slanted letter leans past its measured width; a shadow spreads around the words.
   const lean = spec.italic || spec.runs?.some((r) => r.italic) ? Math.ceil(spec.size * 0.18) : 0;
   const pad = spec.shadow ? 6 : 0;
-  // A paragraph keeps its whole width, as live text does; the slant of its last letter has room to the right.
-  const room = spec.maxWidth - (spec.runs ? 0 : lean) - pad * 2;
+  // A paragraph keeps its whole width, as live text does. Slanted words break a few pixels sooner, so the
+  // slant of a line's last letter has room to the right and is not cut at the picture's edge (Félicie's January draft).
+  const room = spec.maxWidth - lean - pad * 2;
   const { lines, cap } = layout(ctx, spec, room);
   // Paragraphs keep the column's width, so lines wrap where live text would; a heading is as wide as its words.
   const widest = Math.max(...lines.map((l) => l.indent + l.width));
@@ -141,7 +142,7 @@ function draw(spec: TextSpec): { canvas: HTMLCanvasElement; width: number; heigh
     ctx.shadowBlur = 12 * SCALE;
     ctx.shadowOffsetY = 1 * SCALE;
   }
-  const inner = width - pad * 2 - (spec.runs ? 0 : lean);
+  const inner = width - pad * 2 - lean;
   let top = pad;
   lines.forEach((l, i) => {
     const { ascent, descent } = metrics(ctx, spec, { text: '' }, l.size);
