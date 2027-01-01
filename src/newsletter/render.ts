@@ -136,8 +136,9 @@ export function imageUrl(image: Any | undefined, width: number, o: RenderOptions
   const c = image?.crop ?? {};
   let x = Math.round((c.left ?? 0) * W);
   let y = Math.round((c.top ?? 0) * H);
-  let w = Math.round(W * (1 - (c.left ?? 0) - (c.right ?? 0)));
-  let h = Math.round(H * (1 - (c.top ?? 0) - (c.bottom ?? 0)));
+  // From the rounded edges, not a rounded width: x + w must never pass the picture's own size, or the CDN answers 400.
+  let w = Math.max(1, Math.min(W, Math.round(W * (1 - (c.right ?? 0)))) - x);
+  let h = Math.max(1, Math.min(H, Math.round(H * (1 - (c.bottom ?? 0)))) - y);
   if (aspect && w / h !== aspect) {
     // Cut to the frame's shape around the hotspot (the editor's focus point).
     const hx = (image?.hotspot?.x ?? 0.5) * W;
